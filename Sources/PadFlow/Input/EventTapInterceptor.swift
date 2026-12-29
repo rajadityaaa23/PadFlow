@@ -45,6 +45,7 @@ final class EventTapInterceptor {
         if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
         if let down = monitor.resync() {
             machine.setTrigger(down)
+            ZoneRouter.shared.setTrigger(down)
             anchor = nil
             if !down {
                 swallowedButtons.removeAll()
@@ -59,6 +60,7 @@ final class EventTapInterceptor {
         _ = monitor.resync()
         let held = monitor.isDown
         machine.reset(triggerHeld: held)
+        ZoneRouter.shared.setTrigger(held)
         anchor = nil
         if !held {
             swallowedButtons.removeAll()
@@ -90,13 +92,20 @@ final class EventTapInterceptor {
 
     /// Returns false to swallow the event.
     private func handle(_ type: CGEventType, _ event: CGEvent) -> Bool {
+        // Always let PadFlow's own synthesized events pass through untouched.
+        if SyntheticEvents.isSynthetic(event) {
+            return true
+        }
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             recover()
             return true
         }
         if type == .flagsChanged {
+            let fine = event.flags.contains(.maskShift) && event.flags.contains(.maskAlternate)
+            ZoneRouter.shared.setFineControl(fine)
             if let down = monitor.update(event) {
                 machine.setTrigger(down)
+                ZoneRouter.shared.setTrigger(down)
                 anchor = nil
                 if !down {
                     swallowedButtons.removeAll()
@@ -130,7 +139,13 @@ final class EventTapInterceptor {
                 return false
             }
         case .leftMouseDown, .rightMouseDown:
-            if !machine.allowsClick { swallowedButtons.insert(button); return false }
+            if !machine.allowsClick {
+                if type == .leftMouseDown {
+                    ZoneRouter.shared.handlePhysicalClick()
+                }
+                swallowedButtons.insert(button)
+                return false
+            }
         case .leftMouseDragged, .rightMouseDragged:
             if swallowedButtons.contains(button) { return false }
         default: break

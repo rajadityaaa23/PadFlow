@@ -33,6 +33,7 @@ final class SessionStateMachine: @unchecked Sendable {
     private var triggerDown = false
     private var _tapDeadzone: Float
     private var _palmMajorAxisThreshold: Float
+    private var _bottomEdgeHeight: Float = PadZones.defaultBottomEdgeHeight
 
     private init() {
         let defaults = UserDefaults.standard
@@ -72,6 +73,14 @@ final class SessionStateMachine: @unchecked Sendable {
         }
     }
 
+    var bottomEdgeHeight: Float {
+        get { lock.withLock { _bottomEdgeHeight } }
+        set {
+            let clamped = max(0.08, min(0.22, newValue))
+            lock.withLock { _bottomEdgeHeight = clamped }
+        }
+    }
+
     var snapshot: Snapshot { lock.withLock { snap } }
 
     func resetCalibrationStats() {
@@ -83,16 +92,23 @@ final class SessionStateMachine: @unchecked Sendable {
     }
 
     func setTrigger(_ down: Bool) {
-        lock.withLock {
+        let shouldCancel = lock.withLock { () -> Bool in
             triggerDown = down
             snap.state = down ? .armed : .idle
             start = nil; dragged = false; reserved = false
             reservedLift = -.infinity
             if down { evaluate() }
+            return !down
+        }
+        if shouldCancel {
+            emit(TouchControlEvent(kind: .cancelled))
         }
     }
 
     func handle(_ frame: TouchFrame) {
+        var events: [TouchControlEvent] = []
+        var enteredPassthrough: Bool?
+
         lock.withLock {
             let active = frame.touches.filter(\.isTouching)
             perDevice[frame.deviceID] = active
@@ -104,7 +120,25 @@ final class SessionStateMachine: @unchecked Sendable {
                 snap.sessionMinMajorAxis = snap.sessionMinMajorAxis.map { min($0, t.majorAxis) } ?? t.majorAxis
                 snap.sessionMaxMajorAxis = snap.sessionMaxMajorAxis.map { max($0, t.majorAxis) } ?? t.majorAxis
             }
-            if snap.state != .idle { evaluate() }
+            if snap.state != .idle {
+                let prevState = snap.state
+                let result = evaluate()
+                events = result.events
+                if prevState != .passthrough && snap.state == .passthrough {
+                    enteredPassthrough = true
+                } else if prevState == .passthrough && snap.state != .passthrough {
+                    enteredPassthrough = false
+                }
+            }
+        }
+
+        if let pt = enteredPassthrough {
+            Task { @MainActor in
+                ZoneRouter.shared.setPassthrough(pt)
+            }
+        }
+        for ev in events {
+            emit(ev)
         }
     }
 
@@ -122,6 +156,7 @@ final class SessionStateMachine: @unchecked Sendable {
             reserved = false
             reservedLift = -.infinity
         }
+        emit(TouchControlEvent(kind: .cancelled))
     }
 
     /// Clicks pass for a stationary center touch, or in PASSTHROUGH.
@@ -136,25 +171,43 @@ final class SessionStateMachine: @unchecked Sendable {
         }
     }
 
-    private func evaluate() {
-        if snap.fingers >= 2 { snap.state = .passthrough; start = nil; return }
+    @discardableResult
+    private func evaluate() -> (events: [TouchControlEvent], Void) {
+        if snap.fingers >= 2 {
+            let wasActive = snap.state == .active
+            snap.state = .passthrough
+            start = nil
+            return (wasActive ? [TouchControlEvent(kind: .cancelled)] : [], ())
+        }
         if snap.fingers == 0 {
-            if snap.state == .active, reserved { reservedLift = CFAbsoluteTimeGetCurrent() }
+            let wasActive = snap.state == .active
+            if wasActive, reserved { reservedLift = CFAbsoluteTimeGetCurrent() }
             // Stay in PASSTHROUGH until every contact has lifted.
             snap.state = .armed; start = nil; dragged = false; reserved = false
-            return
+            return (wasActive ? [TouchControlEvent(kind: .ended)] : [], ())
         }
-        guard snap.state != .passthrough else { return }
+        guard snap.state != .passthrough else { return ([], ()) }
+        var out: [TouchControlEvent] = []
         for (device, touches) in perDevice {
             guard let t = touches.first(where: { $0.majorAxis <= _palmMajorAxisThreshold }) else { continue }
             if let s = start, s.device == device, s.id == t.id {
                 if hypot(t.x - s.x, t.y - s.y) >= _tapDeadzone { dragged = true }
+                out.append(TouchControlEvent(kind: .moved(deviceID: device, id: t.id, x: t.x, y: t.y)))
             } else {
                 start = (t.x, t.y, device, t.id)
                 dragged = false
-                reserved = t.x < 0.08 || t.x > 0.92 || t.y >= 0.84
+                reserved = PadZones.isReserved(x: t.x, y: t.y, bottomEdgeHeight: _bottomEdgeHeight)
                 snap.state = .active
+                out.append(TouchControlEvent(kind: .began(deviceID: device, id: t.id, x: t.x, y: t.y)))
             }
+            break
+        }
+        return (out, ())
+    }
+
+    private func emit(_ event: TouchControlEvent) {
+        DispatchQueue.main.async {
+            ZoneRouter.shared.handle(event)
         }
     }
 }
