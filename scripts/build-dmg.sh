@@ -59,6 +59,8 @@ trap cleanup EXIT
 echo "Staging DMG contents for $DMG_NAME..."
 ditto "$APP" "$STAGE_DIR/PadFlow.app"
 ln -s /Applications "$STAGE_DIR/Applications"
+cp LICENSE "$STAGE_DIR/LICENSE"
+cp THIRD_PARTY_NOTICES.md "$STAGE_DIR/THIRD_PARTY_NOTICES.md"
 
 cat > "$STAGE_DIR/INSTALL.txt" <<'TXT'
 PadFlow — Installation Guide
@@ -108,6 +110,8 @@ test -d "$MOUNT_DIR/PadFlow.app"
 test -L "$MOUNT_DIR/Applications"
 test "$(readlink "$MOUNT_DIR/Applications")" = "/Applications"
 test -f "$MOUNT_DIR/INSTALL.txt"
+test -f "$MOUNT_DIR/LICENSE"
+test -f "$MOUNT_DIR/THIRD_PARTY_NOTICES.md"
 codesign --verify --deep --strict "$MOUNT_DIR/PadFlow.app"
 hdiutil detach "$MOUNT_DIR" -quiet
 

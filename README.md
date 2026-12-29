@@ -30,7 +30,7 @@
 
 | Release Asset | Platform | Size | SHA-256 |
 |---|---|---|---|
-| **[PadFlow-1.0.0-arm64.dmg](https://github.com/rajadityaaa23/PadFlow/releases/download/v1.0.0/PadFlow-1.0.0-arm64.dmg)** | macOS 14.0+ · Apple Silicon (`arm64`) | `2.4 MB` | `5eee8778a8a87682e1b93bb9efe60b1f35e114d3cac70b97bc3a470e75c70dea` |
+| **[PadFlow-1.0.0-arm64.dmg](https://github.com/rajadityaaa23/PadFlow/releases/download/v1.0.0/PadFlow-1.0.0-arm64.dmg)** | macOS 14.0+ · Apple Silicon (`arm64`) | `2.4 MB` | `3d8584899b2b1d97a22376e5cb9c1cd31ca1620d5d15296cde1397153676af7c` |
 
 > **Direct Download:** Click **[PadFlow-1.0.0-arm64.dmg](https://github.com/rajadityaaa23/PadFlow/releases/download/v1.0.0/PadFlow-1.0.0-arm64.dmg)** to download immediately, or browse all versions on the [Releases page](https://github.com/rajadityaaa23/PadFlow/releases).  
 > Intel (`x86_64`) builds are untested.
@@ -90,12 +90,12 @@ Coordinates are normalized `[0, 1] × [0, 1]` with `(0, 0)` at bottom-left and `
 | **Top Button Tap Travel** | `< 0.02` (`2%`) | Fixed | Moving `≥ 0.02` or crossing button boundaries cancels the tap |
 | **Directional Claim** | `≥ 0.03` & `> 1.5×` cross axis | Fixed | Sliders claim vertical (`dy`); bottom bar claims horizontal (`dx`); `≥ 0.03` cross-axis yields to native |
 | **Bottom Swipe Arm** | `≥ 0.12` (`12%`) | Fixed | Horizontal travel arms `Release for Next / Prev` |
-| **Bottom Veer / Reversal Cancel** | `≥ 0.05` up / `≥ 0.04` reversal | Fixed | Leaving corridor (`f.y > bottom + 0.06` or `dy ≥ 0.05`), `> 0.65×` off-axis veer, or reversing `≥ 0.04` cancels |
+| **Bottom Veer / Reversal Cancel** | `≥ 0.05` up / `≥ 0.04` reversal | Fixed | Leaving corridor (`f.y > bottom + 0.06` or `dy ≥ 0.05`), `> 0.65×` off-axis veer, reversing `≥ 0.04`, or pulling back `< 0.06` cancels |
 | **Tap Duration Cap** | `< 250 ms` | Fixed | Clean lift within `250 ms` (or physical click-in-zone) triggers tap |
 | **Seek Chain Window** | `450 ms` | Fixed | Same-side rapid taps compound `±5s` per tap; side flip or `> 450 ms` resets |
 | **Typing Suppression** | `300 ms` | Fixed | Ignores new edge touches for `300 ms` after real keyboard `keyDown` |
-| **Palm Rejection (`majorAxis`)** | `≥ 18.0` | `5.0 – 40.0` (UI) | Contacts with `majorAxis > threshold` are dropped before routing |
-| **Slider Step & Fine Control** | `5.0%` (`1.25%` with `⇧⌥`) | `0.5× – 2.5×` sensitivity | Step distance `0.06 / sensitivity`; holding `⇧⌥` applies `0.25×` (`4×` finer) |
+| **Palm Rejection (`majorAxis`)** | `> 18.0` *(UI label: `Palm ≥ 18.0`)* | `5.0 – 40.0` (UI) | Contacts with `majorAxis > threshold` are dropped before routing |
+| **Slider Step & Fine Control** | `5.0%` (`1.25%` with `⇧⌥`) | `0.5× – 2.5×` (`UserDefaults`: `sliderSensitivity`) | Step distance `0.06 / sensitivity`; holding `⇧⌥` applies `0.25×` (`4×` finer) |
 
 </details>
 
@@ -222,7 +222,7 @@ log stream --predicate 'subsystem == "local.padflow"' --level info
 ## Credits & License
 
 <p align="left">
-  <img src="docs/images/padflow-logo.png" alt="PadFlow Logo" width="48" align="left" hspace="12">
+  <img src="Assets/PadFlowLogo.png" alt="PadFlow Logo" width="48" align="left" hspace="12">
 </p>
 
 **PadFlow** is original software licensed under the **[MIT License](LICENSE)** (`Copyright (c) 2026 Aditya Raj`).
