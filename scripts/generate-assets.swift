@@ -1,6 +1,16 @@
 #!/usr/bin/env swift
-// Generates PadFlow v1.0.0 brand icons, menu bar template PDF, and documentation diagrams.
-// Uses only Foundation, AppKit, CoreGraphics, CoreText, and ImageIO (zero external dependencies).
+// =============================================================================
+// DEV-ONLY / LEGACY ASSET GENERATOR
+// =============================================================================
+// This script was used during initial development to generate `Assets/` brand
+// icons (`PadFlow.icns`, `MenuBarIconTemplate.pdf`, `PadFlowLogo.png`) and
+// legacy synthetic `docs/images/*` diagrams/mockups whose UI labels and
+// defaults predate `v1.0.0` (e.g., stale popover labels and HUD defaults).
+//
+// WARNING: Do NOT run this script to generate fake UI previews or synthetic
+// screenshots for documentation. It is intentionally unlinked from `README.md`.
+// Uses only Foundation, AppKit, CoreGraphics, CoreText, and ImageIO.
+// =============================================================================
 
 import AppKit
 import CoreGraphics
