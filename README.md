@@ -1,43 +1,83 @@
 <p align="center">
-  <img src="docs/images/padflow-banner.png" alt="PadFlow — Edge Controls & Media Bar for MacBook & Magic Trackpad" width="100%">
+  <img src="docs/images/padflow-banner.png" alt="PadFlow — Every Edge of Your Trackpad, Alive" width="100%">
+</p>
+
+<h1 align="center">PadFlow — Every Edge of Your Trackpad, Alive.</h1>
+
+<p align="center">
+  <em>Slide the edges. Tap the bar. Keep your hands on the glass.</em>
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/macOS_14%2B-Apple_Silicon-0A84FF?style=for-the-badge&logo=apple&logoColor=white" alt="macOS 14+ · Apple Silicon">
+  Turn the unused edges of your MacBook trackpad or Magic Trackpad into responsive brightness and volume sliders, five customizable quick-action buttons, and a universal media scrub bar — without touching a single native macOS multi-finger gesture.
+</p>
+
+<p align="center">
+  <a href="https://github.com/rajadityaaa23/PadFlow/releases/download/v1.0.0/PadFlow-1.0.0-arm64.dmg">
+    <img src="https://img.shields.io/badge/Download_DMG-v1.0.0_(macOS_arm64)-0A84FF?style=for-the-badge&logo=apple&logoColor=white" alt="Download PadFlow v1.0.0 DMG for macOS Apple Silicon">
+  </a>
+  <img src="https://img.shields.io/badge/macOS_14%2B-Apple_Silicon-1D1D1F?style=for-the-badge&logo=apple&logoColor=white" alt="macOS 14+ · Apple Silicon">
   <img src="https://img.shields.io/badge/Swift-6-F05138?style=for-the-badge&logo=swift&logoColor=white" alt="Swift 6">
   <img src="https://img.shields.io/badge/100%25_Local-Zero_Telemetry-30D158?style=for-the-badge" alt="100% Local · Zero Telemetry">
-  <img src="https://img.shields.io/badge/License-MIT-A2845E?style=for-the-badge" alt="MIT License">
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/License-MIT-A2845E?style=for-the-badge" alt="MIT License">
+  </a>
 </p>
 
-<p align="center">
-  <strong>Turn the unused edges of your MacBook trackpad or Magic Trackpad into responsive sliders, customizable quick actions, and a universal media scrub bar — without touching native macOS multi-finger gestures.</strong>
-</p>
+---
 
-> [!NOTE]
-> **Platform Support:** PadFlow targets **macOS 14+ on Apple Silicon (`arm64`)**. Apple Silicon (`arm64`) builds and runtime behavior are verified; Intel (`x86_64`) builds are untested.
+## Download & Install
+
+| Release Asset | Platform | Size | SHA-256 |
+|---|---|---|---|
+| **[PadFlow-1.0.0-arm64.dmg](https://github.com/rajadityaaa23/PadFlow/releases/download/v1.0.0/PadFlow-1.0.0-arm64.dmg)** | macOS 14.0+ · Apple Silicon (`arm64`) | `2.4 MB` | `5eee8778a8a87682e1b93bb9efe60b1f35e114d3cac70b97bc3a470e75c70dea` |
+
+> **Direct Download:** Click **[PadFlow-1.0.0-arm64.dmg](https://github.com/rajadityaaa23/PadFlow/releases/download/v1.0.0/PadFlow-1.0.0-arm64.dmg)** to download immediately, or browse all versions on the [Releases page](https://github.com/rajadityaaa23/PadFlow/releases).  
+> Intel (`x86_64`) builds are untested.
+
+### Quick Setup (4 Steps)
+
+1. **Download** [`PadFlow-1.0.0-arm64.dmg`](https://github.com/rajadityaaa23/PadFlow/releases/download/v1.0.0/PadFlow-1.0.0-arm64.dmg) *(optional: verify integrity with `shasum -a 256 ~/Downloads/PadFlow-1.0.0-arm64.dmg`)*.
+2. **Install** — Open the `.dmg` and drag **`PadFlow.app`** into **`Applications`**.
+3. **First Launch (Gatekeeper)** — This build is signed with a local self-signed certificate (`"PadFlow Local"`) rather than a paid Apple Developer ID, so macOS may warn on first launch:
+   - Open **PadFlow** from `/Applications`, click **Done** on the warning, then open **System Settings → Privacy & Security** and click **Open Anyway** next to **PadFlow**.
+   - *Or* clear the quarantine attribute in Terminal:
+     ```bash
+     xattr -cr /Applications/PadFlow.app
+     ```
+4. **Grant One Permission** — PadFlow only needs a single macOS permission to swallow accidental edge clicks and anchor the pointer while sliding:
+
+   | macOS Version | System Settings Path | Action |
+   |---|---|---|
+   | **macOS 14 – 26** (Sonoma / Sequoia / Tahoe) | **Privacy & Security → Accessibility** | Toggle **PadFlow** ON |
+   | **macOS 27.0 – 27.2** | **Privacy & Security → Device Control and Data Access** | Toggle **PadFlow** ON |
+   | **macOS 27.3+** | **Privacy & Security → System & App Protection Override** | Click **`+`** and add `/Applications/PadFlow.app` |
 
 ---
 
 ## Highlights
 
-- **Edge Sliders (Left & Right):** Slide vertically along the left edge for **Display Brightness** and the right edge for **System Volume**, with crisp trackpad haptic ticks (`MTActuator*`), pointer anchoring while dragging, automatic unmute on volume raise, and **4× fine control** (`⇧⌥`).
-- **Built-in + External DDC/CI Display Brightness:** Adjusts the display currently under your pointer — built-in Retina panels via `DisplayServices` and external USB-C / DisplayPort monitors via off-main-thread `IOAVService` DDC/CI (`VCP 0x10`) with `45 ms` write coalescing.
-- **5-Button Top Bar:** Five equal-width customizable action slots across the top edge (defaults: **Notes**, **Screenshot `⇧⌘4`**, **Mission Control**, **Play/Pause**, **Mute**), with live hover previews and commit-on-lift safety.
-- **Universal Bottom Media Bar + Double-Tap Seek Chain:** Tap the left or right half of the bottom edge to seek backward/forward in compounding `±5s` steps (`0 → ±5s → ±10s → ±15s → ±20s…` within `450 ms`), or swipe left/right for **Previous / Next Track** across Apple Music, Spotify, browsers, and any Now Playing app.
-- **Liquid Glass Menu Bar Popover & Per-Side Contextual HUD:** Native macOS 26+ Liquid Glass (`GlassEffectContainer` / `.glassEffect`) with a crisp frosted `NSVisualEffectView` fallback on macOS 14–25. Choose **Minimal** (per-side contextual edge pills), **Full** (complete live trackpad map), or **Hidden** HUD modes.
-- **Instant 2-Finger Passthrough & Palm Rejection:** Placing two or more fingers on the trackpad immediately hands control back to macOS (`passthrough`). Resting palms are filtered by contact `majorAxis` before entering the gesture router, alongside `300 ms` typing suppression.
+- **Edge Sliders (Left & Right):** Slide vertically on the left edge for **Display Brightness** and the right edge for **System Volume** — with trackpad haptic ticks (`MTActuator*`), pointer anchoring during drags, automatic unmute when raising volume, and **4× fine control** (`⇧⌥`).
+- **Built-in + External Monitor Brightness:** Controls whichever display is under your pointer — built-in Retina panels via `DisplayServices` and external USB-C / DisplayPort displays via off-main-thread `IOAVService` DDC/CI (`VCP 0x10`) with `45 ms` write coalescing.
+- **5-Button Top Bar:** Five customizable quick-action slots across the top edge (defaults: **Notes**, **Screenshot `⇧⌘4`**, **Mission Control**, **Play/Pause**, **Mute**) with live hover previews and commit-on-lift safety.
+- **Universal Bottom Media Bar + Seek Chain:** Tap the left or right half of the bottom edge to seek backward/forward in compounding `±5s` steps (`0 → ±5s → ±10s → ±15s → ±20s…` within `450 ms`), or swipe left/right for **Previous / Next Track** across Apple Music, Spotify, browsers, and any Now Playing app.
+- **Liquid Glass Menu Bar UI & Contextual Edge HUD:** Native macOS 26+ Liquid Glass (`GlassEffectContainer` / `.glassEffect`) with a frosted `NSVisualEffectView` fallback on macOS 14–25. Switch between **Minimal** (per-side contextual pills), **Full** (live trackpad map), or **Hidden**.
+- **Zero Interference with Native Gestures:** Two or more fingers anywhere on the trackpad instantly enter `.passthrough`. Palm rejection (`majorAxis`) and `300 ms` typing suppression prevent accidental triggers.
 
 ---
 
-## Trackpad Zones & Default Thresholds
+## Trackpad Zones & Gestures
 
 <p align="center">
   <img src="docs/images/trackpad-zones.png" alt="PadFlow Trackpad Zone Map and Default Sensitivity Dimensions" width="100%">
 </p>
 
-Coordinates are normalized `[0, 1] × [0, 1]` with origin `(0, 0)` at bottom-left and `(1, 1)` at top-right. **Top and Bottom rows own all four corners** (`top` → `bottom` → `left` → `right`).
+Coordinates are normalized `[0, 1] × [0, 1]` with `(0, 0)` at bottom-left and `(1, 1)` at top-right. **Top and Bottom rows own all four corners** (`top` → `bottom` → `left` → `right`). The entire center stays 100% native macOS.
 
-### Sensitivity & Threshold Reference
+<details>
+<summary><strong>Full Sensitivity & Threshold Reference Table</strong></summary>
+
+<br>
 
 | Parameter / Zone | Default Value | Configurable Range | Behavior |
 |---|---|---|---|
@@ -57,6 +97,8 @@ Coordinates are normalized `[0, 1] × [0, 1]` with origin `(0, 0)` at bottom-lef
 | **Palm Rejection (`majorAxis`)** | `≥ 18.0` | `5.0 – 40.0` (UI) | Contacts with `majorAxis > threshold` are dropped before routing |
 | **Slider Step & Fine Control** | `5.0%` (`1.25%` with `⇧⌥`) | `0.5× – 2.5×` sensitivity | Step distance `0.06 / sensitivity`; holding `⇧⌥` applies `0.25×` (`4×` finer) |
 
+</details>
+
 ---
 
 ## Gesture Rulebook & Visual Previews
@@ -65,151 +107,119 @@ Coordinates are normalized `[0, 1] × [0, 1]` with origin `(0, 0)` at bottom-lef
   <img src="docs/images/gesture-rulebook.png" alt="PadFlow Gesture Rulebook Flowchart" width="100%">
 </p>
 
-### How Each Gesture Behaves
-
-1. **Live Sliders (Left & Right Edges)**
-   - Touch the left or right strip and slide vertically (`≥ 0.03` vertical, `> 1.5×` horizontal) to claim the slider.
-   - PadFlow anchors the cursor at its touch-start position while you drag and emits live `5%` steps (or `1.25%` steps while holding `⇧⌥`) with haptic feedback.
-   - Sliders are **live on drag** — they are exempt from commit-on-lift and veer-to-cancel. Sliding horizontally toward the center (`≥ 0.03` before claiming) yields seamlessly to normal cursor movement.
-2. **Commit-on-Lift & Veer-to-Cancel (Top Buttons & Bottom Swipes)**
-   - **Top Bar:** Resting a finger on a top slot previews `"Release: <Action>"` on the HUD. Lifting cleanly within `< 250 ms` (or clicking) triggers the action. Sliding `≥ 0.02` or moving into an adjacent slot cancels without firing.
-   - **Bottom Swipe:** Swiping horizontally across the bottom strip past `0.12` arms **Previous** (left) or **Next** (right) with a haptic tick. Lift cleanly to skip; veer upward (`≥ 0.05`) or reverse (`≥ 0.04`) to abort cleanly (`Cancelled`).
-3. **Double-Tap Seek Chain (Bottom Left / Right Halves)**
-   - **Double-tap to seek ON (default):** `Tap 1` silently arms the `450 ms` window (`0s`, zero helper subprocess spawned), `Tap 2` seeks `±5s`, `Tap 3` seeks `±10s`, `Tap 4` seeks `±15s`, `Tap 5` seeks `±20s`, and so on.
-   - **Double-tap to seek OFF:** Immediate seek starting from `Tap 1` (`±5s`, `±10s`, `±15s`…).
-   - Pausing longer than `450 ms` or tapping the opposite half resets the chain.
-4. **Instant 2-Finger Passthrough**
-   - The moment `2` or more non-palm fingers touch the glass anywhere on the trackpad, PadFlow immediately cancels any pending edge state and enters `.passthrough` so scrolling, pinch-to-zoom, and system gestures never hitch.
+- **Live Sliders (Left & Right):** Claim vertically (`≥ 0.03`, `> 1.5×` cross axis). Updates live in `5%` steps (`1.25%` with `⇧⌥`) with pointer anchoring and haptic ticks.
+- **Commit-on-Lift (Top Bar & Bottom Swipes):** Top slots preview `"Release: <Action>"` and cancel if you drift `≥ 0.02` or cross slots. Bottom horizontal swipes arm past `0.12` and cancel on upward veer (`≥ 0.05`) or reversal (`≥ 0.04`).
+- **Double-Tap Seek Chain:** With double-tap seek **ON** (default), `Tap 1` silently arms the `450 ms` window (`0s`), then `±5s → ±10s → ±15s → ±20s…`. Turn it **OFF** to seek from `Tap 1`.
+- **Instant 2-Finger Passthrough:** Touching with 2+ non-palm fingers cancels any pending edge state immediately.
 
 <p align="center">
   <img src="docs/images/hud-and-popover-preview.png" alt="PadFlow Liquid Glass Menu Bar Popover and Contextual Edge HUD" width="100%">
 </p>
 
----
+### Customization
 
-## Customization & Extra Features
-
-Open the **PadFlow** menu bar icon to configure everything live:
-
-- **Live Control Card:** Drag **Brightness** and **Volume** sliders directly with the pointer, click the speaker icon to **Mute / Unmute**, see external monitor names when controlling DDC/CI displays, and monitor the **Live Activity Pill**.
-- **HUD Mode:** Switch between **Full** (interactive 4-zone trackpad map), **Minimal** (compact per-side contextual pills docked to the active edge), and **Hidden**.
-- **Double-Tap to Seek:** Toggle between safe accidental-tap protection (`0, 5, 10, 15s…`) and instant single-tap seek (`5, 10, 15, 20s…`).
-- **Launch at Login:** Registers PadFlow via `SMAppService.mainApp` (install to `/Applications/PadFlow.app` for reliable login launch).
-- **Customize Top Buttons (12 Assignable Actions):** Rename any of the 5 top slots and assign any action:
-  - `Notes` · `Screenshot (⇧⌘4)` · `Mission Control` · `Play/Pause` · `Mute` · `Lock (⌃⌘Q)` · `Copy (⌘C)` · `Paste (⌘V)` · `Undo (⌘Z)` · `Spotlight (⌘Space)` · `Next` · `Previous`
-- **Edge Sizes:** Independently tune **Sides** (`4%–16%`), **Top** (`8%–24%`), and **Bottom** (`8%–22%`), or reset to defaults.
-- **Palm Calibration & Diagnostics:** View live phase, connected trackpad count, finger count, and real-time `majorAxis` measurements (`Live`, `Min`, `Max`). Use **Record Fingertip** and **Record Palm** to dial in your threshold (`5.0–40.0`). Diagnostics runs a 30 Hz `TimelineView` **only** while expanded and visible on screen (`~0.0%` CPU when closed).
+Click the **PadFlow** menu bar icon to adjust everything live:
+- **Live Controls:** Drag **Brightness** and **Volume** sliders, toggle **Mute**, and view active external monitor names.
+- **HUD Mode:** **Full**, **Minimal** (per-side contextual edge pills), or **Hidden**.
+- **Media & Startup:** Toggle **Double-Tap to Seek** and **Launch at Login** (`SMAppService.mainApp`).
+- **Top Bar Actions (12 choices):** Rename any slot and assign `Notes`, `Screenshot (⇧⌘4)`, `Mission Control`, `Play/Pause`, `Mute`, `Lock (⌃⌘Q)`, `Copy (⌘C)`, `Paste (⌘V)`, `Undo (⌘Z)`, `Spotlight (⌘Space)`, `Next`, or `Previous`.
+- **Edge Sizes & Palm Calibration:** Tune **Sides** (`4%–16%`), **Top** (`8%–24%`), **Bottom** (`8%–22%`), and calibrate palm rejection with live `majorAxis` readings (`~0.0%` CPU when Diagnostics is closed).
 
 ---
 
-## Build, Local Code-Signing & Installation
+## Project Structure
 
-### 1. Prerequisites
-
-- Mac with **Apple Silicon** (`arm64`) running **macOS 14.0+**
-- **Xcode** (or Xcode Command Line Tools with Swift 6, Clang, and `iconutil`)
-
-### 2. Create the `"PadFlow Local"` Code-Signing Certificate (Once)
-
-Signing with a stable local certificate preserves PadFlow's bundle designated requirement (`identifier "local.padflow"`) so macOS keeps your permission grant valid across rebuilds instead of re-prompting on every compile.
-
-1. Open **Keychain Access** (`/System/Applications/Utilities/Keychain Access.app`).
-2. From the menu bar, choose **Keychain Access → Certificate Assistant → Create a Certificate…**.
-3. Set:
-   - **Name:** `PadFlow Local`
-   - **Identity Type:** `Self Signed Root`
-   - **Certificate Type:** `Code Signing`
-4. Click **Create**, then open the certificate in your `login` keychain, expand **Trust**, and set **Code Signing** to **Always Trust**.
-
-### 3. Build, Test & Install
-
-```bash
-git clone <your-fork-or-repo-url> PadFlow
-cd PadFlow
-
-# 1. Debug build (Swift 6 strict concurrency, zero external SwiftPM deps)
-swift build
-
-# 2. Run unit test suite
-swift test
-
-# 3. Build Release app bundle into ./build/PadFlow.app
-./scripts/build-app.sh
-
-# 4. Or build, sign, install to /Applications/PadFlow.app, verify, and launch
-./scripts/build-app.sh --install
+```text
+PadFlow/
+├── Package.swift                 # Swift 6 package manifest (zero external SwiftPM deps)
+├── PadFlow.entitlements          # App entitlements (unsandboxed for hardware/CGEvent access)
+├── LICENSE                       # MIT License
+├── THIRD_PARTY_NOTICES.md        # mediaremote-adapter BSD-3-Clause attribution
+├── Assets/                       # Bundled app icon (.icns), menu bar template PDF, logo PNG
+├── docs/images/                  # README banner, zone map, rulebook, UI previews
+├── scripts/
+│   ├── build-app.sh              # Builds, bundles, signs, and optionally installs PadFlow.app
+│   ├── build-dmg.sh              # Packages & verifies compressed PadFlow-<ver>-<arch>.dmg
+│   ├── build-mediaremote-adapter.sh
+│   └── generate-assets.swift     # Fallback generator for brand icons & diagram assets
+├── Sources/
+│   ├── CMultitouch/              # C shim for Apple's MultitouchSupport framework
+│   ├── PadFlowCore/              # Pure Swift 6 gesture router, SeekChain, and SeekMath
+│   └── PadFlow/
+│       ├── App/                  # Menu bar app, popover UI, settings panels, diagnostics
+│       ├── Input/                # MultitouchBridge & CGEventTap interceptor
+│       ├── Engine/               # ZoneRouter, RouterOwner, PadSettings, UnistrokeRecognizer
+│       ├── Actuators/            # DisplayBrightness (built-in + DDC/CI), Audio, Media, Haptics
+│       └── UI/                   # Liquid Glass / VisualEffect floating edge HUD panel
+├── Tests/PadFlowTests/           # Unit tests for Router, SeekChain, and SeekMath (49 tests)
+└── Vendor/mediaremote-adapter/   # Pinned upstream mediaremote-adapter (BSD-3-Clause)
 ```
 
-Verify the installed bundle signature and designated requirement:
+---
 
-```bash
-codesign --verify --deep --strict /Applications/PadFlow.app
-codesign -d -r- /Applications/PadFlow.app
-```
+<details>
+<summary><strong>Build from Source & Local Code-Signing (Optional, for Developers)</strong></summary>
 
-### 4. Live Diagnostics & Console Logs
+<br>
 
-Inspect categorical routing, bottom media bar decisions, and MediaRemote status in real time (zero raw touch coordinates or media titles are ever logged):
+**Prerequisites:** Apple Silicon Mac (`arm64`), macOS 14.0+, and Xcode (or Command Line Tools with Swift 6, Clang, and `iconutil`).
+
+1. **Create a self-signed certificate once** (keeps your macOS permission grant valid across rebuilds):
+   - Open **Keychain Access** → **Certificate Assistant → Create a Certificate…**
+   - **Name:** `PadFlow Local` · **Identity Type:** `Self Signed Root` · **Certificate Type:** `Code Signing`
+   - Open it in your `login` keychain → **Trust** → set **Code Signing** to **Always Trust**.
+
+2. **Clone, build, test, install, or package a DMG:**
+
+   ```bash
+   git clone https://github.com/rajadityaaa23/PadFlow.git
+   cd PadFlow
+
+   swift build                  # Debug build (Swift 6 strict concurrency)
+   swift test                   # Run 49 unit tests
+   ./scripts/build-app.sh       # Build & sign ./build/PadFlow.app
+   ./scripts/build-app.sh --install  # Install to /Applications/PadFlow.app and launch
+   ./scripts/build-dmg.sh       # Build, verify & mount-test ./build/PadFlow-1.0.0-arm64.dmg
+   ```
+
+3. **Verify signature or stream live diagnostic logs** (no raw touch coordinates or media titles are logged):
+
+   ```bash
+   codesign --verify --deep --strict /Applications/PadFlow.app
+   log stream --predicate 'subsystem == "local.padflow"' --level info
+   ```
+
+</details>
+
+---
+
+## Privacy & Security Guarantee
+
+- **Zero Telemetry & Zero Network Access:** No network requests, no sockets, no analytics, and no crash-reporting SDKs.
+- **Zero Raw Touch Logging or Persistence:** Normalized `(x, y)` coordinates exist only transiently in memory during frame classification and are never saved to disk or logged.
+- **Zero Media PII Logging:** `MediaRemoteController` omits track titles, artist names, album names, and artwork from its decoded payload.
+- **Zero Unnecessary Permissions:** PadFlow never requests Screen Recording, Camera, Microphone, Location, or Contacts access.
+
+---
+
+## Bug Reports & Contact
+
+Found a bug, hit a macOS compatibility quirk, or have a feature idea?
+
+- **Email:** [23rajaditya@gmail.com](mailto:23rajaditya@gmail.com)
+- **GitHub Issues:** [github.com/rajadityaaa23/PadFlow/issues](https://github.com/rajadityaaa23/PadFlow/issues)
+
+When reporting a bug, it helps to include your **macOS version**, **Mac/trackpad model**, and (if relevant) output from:
 
 ```bash
 log stream --predicate 'subsystem == "local.padflow"' --level info
 ```
 
----
-
-## macOS 14–27.3+ Single Permission Setup
-
-PadFlow requires **only one** macOS permission so `CGEvent` can swallow accidental edge clicks and anchor the pointer while sliding brightness or volume. It never requests Screen Recording, Camera, Microphone, Location, or Network access.
-
-Depending on your macOS version, grant the permission to `/Applications/PadFlow.app`:
-
-| macOS Version | System Settings Location | Action |
-|---|---|---|
-| **macOS 14 – 26** (Sonoma / Sequoia / Tahoe) | **System Settings → Privacy & Security → Accessibility** | Toggle **PadFlow** ON |
-| **macOS 27.0 – 27.2** | **System Settings → Privacy & Security → Device Control and Data Access** | Toggle **PadFlow** ON |
-| **macOS 27.3+** | **System Settings → Privacy & Security → System & App Protection Override** | Click **`+`** (or **Override System Protections**) and add `/Applications/PadFlow.app` |
-
-> [!TIP]
-> If you rebuild and overwrite `/Applications/PadFlow.app` without changing the `PadFlow Local` certificate, your existing permission grant stays intact. If macOS ever caches a stale signature, toggle the entry off and back on (or remove and re-add `/Applications/PadFlow.app`).
+*(Logs contain only categorical routing states — never raw touch coordinates or media titles.)*
 
 ---
 
-## Architecture Overview & Privacy Guarantee
-
-```text
-  Apple Multitouch Hardware (Built-in + Magic Trackpad)
-         │
-         ▼
-  CMultitouch (C shim) ──► MultitouchBridge (dlopen MultitouchSupport.framework)
-                                 │
-                                 ▼
-                           RouterOwner (NSLock, palm filter, typing suppression, click/anchor sync)
-                                 │
-                                 ▼
-                     PadFlowCore.Router (Pure Swift 6 state machine, SeekChain, SeekMath)
-                                 │
-                                 ▼
-                           ZoneRouter (@MainActor)
-             ┌───────────────────┼───────────────────┐
-             ▼                   ▼                   ▼
-     EventTapInterceptor     Actuators         FloatingHUDPanel
-    (CGEvent anchor/swallow)  ├─ DisplayBrightness   (Liquid Glass / VisualEffect NSPanel)
-                              ├─ AudioController
-                              ├─ MediaRemoteController (/usr/bin/perl + MediaRemoteAdapter)
-                              ├─ SyntheticEvents (isolated .privateState CGEventSource)
-                              └─ HapticEngine (MTActuator* ticks)
-```
-
-### Privacy & Security Guarantee
-
-- **Zero Telemetry & Zero Network Access:** PadFlow makes zero network calls, opens zero sockets, and includes no analytics or crash-reporting SDKs.
-- **Zero Raw Coordinate Persistence or Logging:** Normalized `(x, y)` touch coordinates exist only transiently in memory during frame classification and are never saved to disk or written to logs.
-- **Zero Media PII Logging:** `MediaRemoteController` intentionally omits track titles, artist names, album names, and artwork from its decoded payload and drains stderr silently.
-- **Zero Unnecessary Permissions:** External screenshot helpers (`scripts/capture-screenshots.sh`) invoke macOS's built-in `screencapture -i` from the shell so PadFlow itself never requests Screen Recording permission.
-
----
-
-## Third-Party Credits & Licenses
+## Credits & License
 
 <p align="left">
   <img src="docs/images/padflow-logo.png" alt="PadFlow Logo" width="48" align="left" hspace="12">
@@ -219,4 +229,4 @@ Depending on your macOS version, grant the permission to `/Applications/PadFlow.
 
 <br clear="left"/>
 
-PadFlow bundles **[ungive/mediaremote-adapter](https://github.com/ungive/mediaremote-adapter)** (pinned at commit `ca788dc4375c50433e64c7891a8002eda2018a3d` in `Vendor/mediaremote-adapter/VENDORED_VERSION`), licensed under the **BSD 3-Clause License** (`Copyright (c) 2025, Jonas van den Berg and contributors`). See **[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)** and `Vendor/mediaremote-adapter/LICENSE` for full attribution and license text.
+PadFlow bundles **[ungive/mediaremote-adapter](https://github.com/ungive/mediaremote-adapter)** (pinned at commit `ca788dc4375c50433e64c7891a8002eda2018a3d` in `Vendor/mediaremote-adapter/VENDORED_VERSION`), licensed under the **BSD 3-Clause License** (`Copyright (c) 2025, Jonas van den Berg and contributors`). See **[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)** and `Vendor/mediaremote-adapter/LICENSE` for full attribution.
