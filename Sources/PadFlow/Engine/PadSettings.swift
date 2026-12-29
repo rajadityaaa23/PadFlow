@@ -17,20 +17,6 @@ enum HUDMode: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-enum BottomEdgeMode: String, CaseIterable, Identifiable, Sendable {
-    case seekArrows
-    case skipTrack
-
-    var id: String { rawValue }
-
-    var label: String {
-        switch self {
-        case .seekArrows: return "Seek ←/→"
-        case .skipTrack: return "Skip ⏮/⏭"
-        }
-    }
-}
-
 /// Built-in actions assignable to the 5 top-row buttons.
 enum TopButtonAction: String, Codable, CaseIterable, Identifiable, Sendable {
     case notes
@@ -118,7 +104,8 @@ final class PadSettings: ObservableObject {
     private enum Keys {
         static let isEnabled = "isEnabled"
         static let hudMode = "hudMode"
-        static let bottomEdgeMode = "bottomEdgeMode"
+        static let doubleTapToSeek = "doubleTapToSeek"
+        static let applySlidersOnLift = "applySlidersOnLift"
         static let sideEdgeWidth = "sideEdgeWidth"
         static let topEdgeHeight = "topEdgeHeight"
         static let bottomEdgeHeight = "bottomEdgeHeight"
@@ -142,10 +129,15 @@ final class PadSettings: ObservableObject {
         didSet { UserDefaults.standard.set(hudMode.rawValue, forKey: Keys.hudMode) }
     }
 
-    @Published var bottomEdgeMode: BottomEdgeMode {
+    @Published var doubleTapToSeek: Bool {
         didSet {
-            UserDefaults.standard.set(bottomEdgeMode.rawValue, forKey: Keys.bottomEdgeMode)
-            RouterOwner.shared.configure(bottomMode: bottomEdgeMode)
+            UserDefaults.standard.set(doubleTapToSeek, forKey: Keys.doubleTapToSeek)
+        }
+    }
+
+    @Published var applySlidersOnLift: Bool {
+        didSet {
+            UserDefaults.standard.set(applySlidersOnLift, forKey: Keys.applySlidersOnLift)
         }
     }
 
@@ -199,6 +191,7 @@ final class PadSettings: ObservableObject {
     }
 
     @Published var launchAtLogin: Bool
+    @Published var launchAtLoginRequiresApproval = false
     @Published var launchAtLoginError: String?
 
     private init() {
@@ -209,7 +202,16 @@ final class PadSettings: ObservableObject {
             isEnabled = true
         }
         hudMode = defaults.string(forKey: Keys.hudMode).flatMap(HUDMode.init(rawValue:)) ?? .full
-        bottomEdgeMode = defaults.string(forKey: Keys.bottomEdgeMode).flatMap(BottomEdgeMode.init(rawValue:)) ?? .seekArrows
+        if defaults.object(forKey: Keys.doubleTapToSeek) != nil {
+            doubleTapToSeek = defaults.bool(forKey: Keys.doubleTapToSeek)
+        } else {
+            doubleTapToSeek = true
+        }
+        if defaults.object(forKey: Keys.applySlidersOnLift) != nil {
+            applySlidersOnLift = defaults.bool(forKey: Keys.applySlidersOnLift)
+        } else {
+            applySlidersOnLift = true
+        }
 
         if defaults.object(forKey: Keys.sideEdgeWidth) != nil {
             let w = defaults.float(forKey: Keys.sideEdgeWidth)
@@ -254,7 +256,9 @@ final class PadSettings: ObservableObject {
             topButtons = TopButtonConfig.defaults
         }
 
-        launchAtLogin = SMAppService.mainApp.status == .enabled
+        let initStatus = SMAppService.mainApp.status
+        launchAtLogin = initStatus == .enabled
+        launchAtLoginRequiresApproval = initStatus == .requiresApproval
         syncToRouter()
     }
 
@@ -263,7 +267,6 @@ final class PadSettings: ObservableObject {
             side: sideEdgeWidth,
             top: topEdgeHeight,
             bottom: bottomEdgeHeight,
-            bottomMode: bottomEdgeMode,
             sliderSensitivity: sliderSensitivity,
             palmMajorAxisThreshold: palmMajorAxisThreshold
         )
@@ -309,15 +312,18 @@ final class PadSettings: ObservableObject {
             } else {
                 try SMAppService.mainApp.unregister()
             }
-            launchAtLogin = SMAppService.mainApp.status == .enabled
         } catch {
-            launchAtLogin = SMAppService.mainApp.status == .enabled
             launchAtLoginError = error.localizedDescription
         }
+        let status = SMAppService.mainApp.status
+        launchAtLogin = status == .enabled
+        launchAtLoginRequiresApproval = status == .requiresApproval
     }
 
     func refreshLaunchAtLoginStatus() {
-        launchAtLogin = SMAppService.mainApp.status == .enabled
+        let status = SMAppService.mainApp.status
+        launchAtLogin = status == .enabled
+        launchAtLoginRequiresApproval = status == .requiresApproval
         syncToRouter()
     }
 

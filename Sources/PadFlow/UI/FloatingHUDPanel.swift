@@ -39,7 +39,7 @@ final class FloatingHUDPanel {
     private func size(for mode: HUDMode) -> NSSize {
         switch mode {
         case .full: return NSSize(width: 548, height: 278)
-        case .minimal: return NSSize(width: 264, height: 48)
+        case .minimal: return NSSize(width: 280, height: 48)
         case .hidden: return .zero
         }
     }
@@ -115,10 +115,6 @@ private struct FullPadMapView: View {
     @ObservedObject var router: ZoneRouter
     @ObservedObject var settings: PadSettings
 
-    private var topActiveIndex: Int? {
-        router.flashedButtonIndex ?? (router.cancelledButton ? nil : router.hoveredButtonIndex)
-    }
-
     private func displayLabel(for btn: TopButtonConfig) -> String {
         let trimmed = btn.label.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? btn.action.defaultLabel : trimmed
@@ -137,7 +133,7 @@ private struct FullPadMapView: View {
             HStack(spacing: 6) {
                 ForEach(settings.topButtons) { btn in
                     let isFlashed = router.flashedButtonIndex == btn.index
-                    let isHovered = !router.cancelledButton && router.hoveredButtonIndex == btn.index
+                    let isHovered = router.hoveredButtonIndex == btn.index
                     let isHighlighted = isFlashed || isHovered
                     VStack(spacing: 3) {
                         Image(systemName: iconName(for: btn))
@@ -169,10 +165,11 @@ private struct FullPadMapView: View {
                     symbol: "sun.max.fill",
                     color: .yellow,
                     level: router.brightnessLevel,
-                    subtitle: router.brightnessTarget.rawValue,
-                    isActive: router.activeZone == .leftBrightness
+                    subtitle: router.brightnessIsPreview ? "Lift to apply" : router.brightnessTarget.rawValue,
+                    isActive: router.activeZone == .leftBrightness,
+                    isPreview: router.brightnessIsPreview
                 )
-                .frame(width: 64)
+                .frame(width: 68)
 
                 ZStack {
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -200,11 +197,12 @@ private struct FullPadMapView: View {
                     title: "VOL",
                     symbol: router.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
                     color: .cyan,
-                    level: router.isMuted ? 0 : router.volumeLevel,
-                    subtitle: router.isMuted ? "Muted" : nil,
-                    isActive: router.activeZone == .rightVolume
+                    level: (router.isMuted && !router.volumeIsPreview) ? 0 : router.volumeLevel,
+                    subtitle: router.volumeIsPreview ? "Lift to apply" : (router.isMuted ? "Muted" : nil),
+                    isActive: router.activeZone == .rightVolume,
+                    isPreview: router.volumeIsPreview
                 )
-                .frame(width: 64)
+                .frame(width: 68)
             }
             .frame(maxHeight: .infinity)
 
@@ -221,17 +219,20 @@ private struct FullPadMapView: View {
 
     @ViewBuilder
     private var centerHeadline: some View {
-        if let hoverIdx = router.hoveredButtonIndex,
-           !router.cancelledButton,
-           settings.topButtons.indices.contains(hoverIdx) {
+        if let cancelled = router.cancelledMessage {
+            HStack(spacing: 6) {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                Text(cancelled)
+                    .font(.system(size: 14, weight: .semibold))
+            }
+            .foregroundStyle(Color.red.opacity(0.92))
+        } else if let hoverIdx = router.hoveredButtonIndex,
+                  settings.topButtons.indices.contains(hoverIdx) {
             let label = displayLabel(for: settings.topButtons[hoverIdx])
-            Text("Touching: \(label)")
+            Text("Release: \(label)")
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(.orange)
-        } else if router.cancelledButton, case .topButton = router.activeZone {
-            Text("Slide off to cancel")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.white.opacity(0.6))
         } else if let msg = router.statusMessage {
             Text(msg)
                 .font(.system(size: 14, weight: .semibold))
@@ -241,29 +242,49 @@ private struct FullPadMapView: View {
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.9))
         } else if router.activeZone == .leftBrightness {
-            Text(brightnessHeadline)
-                .font(.system(size: 15, weight: .semibold, design: .rounded))
-                .foregroundStyle(.yellow)
+            VStack(spacing: 2) {
+                Text(brightnessHeadline)
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.yellow)
+                Text(router.brightnessIsPreview ? "Release to apply · veer right to cancel" : "Veer right to cancel & revert")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.65))
+            }
         } else if router.activeZone == .rightVolume {
-            Text(volumeHeadline)
-                .font(.system(size: 15, weight: .semibold, design: .rounded))
-                .foregroundStyle(.cyan)
+            VStack(spacing: 2) {
+                Text(volumeHeadline)
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.cyan)
+                Text(router.volumeIsPreview ? "Release to apply · veer left to cancel" : "Veer left to cancel & revert")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.65))
+            }
         } else if router.activeZone == .bottomMedia || router.bottomPulseText != nil {
+            let tapHint = settings.doubleTapToSeek ? "2× Tap: ±5s" : "Tap: ±5s"
             let hint: String = {
                 if let p = router.bottomPulseText { return p }
                 if router.bottomHoverSide < 0 {
-                    return settings.bottomEdgeMode == .seekArrows ? "Tap / Drag: Seek −" : "Tap / Swipe: Prev"
+                    return "\(settings.doubleTapToSeek ? "2× Tap: −5s" : "Tap: −5s")  ·  Swipe: Prev"
                 }
                 if router.bottomHoverSide > 0 {
-                    return settings.bottomEdgeMode == .seekArrows ? "Tap / Drag: Seek +" : "Tap / Swipe: Next"
+                    return "\(settings.doubleTapToSeek ? "2× Tap: +5s" : "Tap: +5s")  ·  Swipe: Next"
                 }
-                return settings.bottomEdgeMode == .seekArrows ? "Tap or Drag ← / →" : "Tap or Swipe Prev / Next"
+                return "\(tapHint)  ·  Swipe: Prev / Next"
             }()
-            Text(hint)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(.green)
+            VStack(spacing: 2) {
+                Text(hint)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.green)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                if router.bottomArmedDirection != 0 {
+                    Text("Move up or back to cancel")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.65))
+                }
+            }
         } else {
-            Text("Center: Click / 2-Finger Pass")
+            Text("Applies on lift · veer off edge to cancel")
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(.white.opacity(0.55))
         }
@@ -277,9 +298,10 @@ private struct FullPadMapView: View {
     }
 
     private var volumeHeadline: String {
-        if router.isMuted { return "Volume Muted" }
+        if router.isMuted && !router.volumeIsPreview { return "Volume Muted" }
         if let lvl = router.volumeLevel {
-            return "Volume \(Int((lvl * 100).rounded()))%"
+            let suffix = router.isMuted ? " (Muted)" : ""
+            return "Volume \(Int((lvl * 100).rounded()))%\(suffix)"
         }
         return "Volume"
     }
@@ -292,17 +314,17 @@ private struct BottomMediaBarHUD: View {
     var body: some View {
         let leftFired = router.bottomDirection < 0
         let rightFired = router.bottomDirection > 0
-        let leftHover = router.activeZone == .bottomMedia && router.bottomHoverSide < 0
-        let rightHover = router.activeZone == .bottomMedia && router.bottomHoverSide > 0
+        let leftHover = router.bottomDirection == 0 && router.activeZone == .bottomMedia && router.bottomHoverSide < 0
+        let rightHover = router.bottomDirection == 0 && router.activeZone == .bottomMedia && router.bottomHoverSide > 0
         let anyActive = leftFired || rightFired || leftHover || rightHover
 
         ZStack {
             HStack(spacing: 4) {
                 // Left half (<<)
                 HStack(spacing: 6) {
-                    Image(systemName: settings.bottomEdgeMode == .seekArrows ? "backward.fill" : "backward.end.fill")
+                    Image(systemName: "backward.fill")
                         .font(.system(size: 11, weight: .bold))
-                    Text(settings.bottomEdgeMode == .seekArrows ? "Seek −" : "Prev")
+                    Text("−5s / ⏮")
                         .font(.system(size: 10, weight: .semibold))
                     Spacer()
                 }
@@ -317,9 +339,9 @@ private struct BottomMediaBarHUD: View {
                 // Right half (>>)
                 HStack(spacing: 6) {
                     Spacer()
-                    Text(settings.bottomEdgeMode == .seekArrows ? "Seek +" : "Next")
+                    Text("+5s / ⏭")
                         .font(.system(size: 10, weight: .semibold))
-                    Image(systemName: settings.bottomEdgeMode == .seekArrows ? "forward.fill" : "forward.end.fill")
+                    Image(systemName: "forward.fill")
                         .font(.system(size: 11, weight: .bold))
                 }
                 .padding(.trailing, 12)
@@ -335,11 +357,13 @@ private struct BottomMediaBarHUD: View {
                 Text(pulse)
                     .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 3)
-                    .background(Capsule().fill(Color.black.opacity(0.55)))
+                    .background(Capsule().fill(Color.black.opacity(0.65)))
             } else {
-                Text(settings.bottomEdgeMode == .seekArrows ? "Tap or Drag ← / →" : "Tap or Swipe Prev / Next")
+                Text(settings.doubleTapToSeek ? "2× Tap: ±5s  ·  Swipe: Prev / Next" : "Tap: ±5s  ·  Swipe: Prev / Next")
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(Color.green.opacity(anyActive ? 0.95 : 0.78))
             }
@@ -363,6 +387,7 @@ private struct VerticalSliderHUD: View {
     let level: Float?
     let subtitle: String?
     let isActive: Bool
+    var isPreview = false
 
     var body: some View {
         VStack(spacing: 4) {
@@ -375,7 +400,7 @@ private struct VerticalSliderHUD: View {
                     RoundedRectangle(cornerRadius: 6, style: .continuous)
                         .fill(color.opacity(0.16))
                     RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(color.opacity(isActive ? 0.92 : 0.55))
+                        .fill(color.opacity(isPreview ? 0.72 : (isActive ? 0.92 : 0.55)))
                         .frame(height: geo.size.height * fraction)
                 }
             }
@@ -388,6 +413,7 @@ private struct VerticalSliderHUD: View {
                     .font(.system(size: 7.5, weight: .medium))
                     .foregroundStyle(.white.opacity(0.65))
                     .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
         }
         .padding(.vertical, 6)
@@ -398,7 +424,10 @@ private struct VerticalSliderHUD: View {
         )
         .overlay(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(color.opacity(isActive ? 0.95 : 0.35), lineWidth: isActive ? 1.5 : 1)
+                .strokeBorder(
+                    color.opacity(isActive ? 0.95 : 0.35),
+                    style: isPreview ? StrokeStyle(lineWidth: 1.5, dash: [4, 2]) : StrokeStyle(lineWidth: isActive ? 1.5 : 1)
+                )
         )
     }
 }
@@ -429,32 +458,50 @@ private struct MinimalHUDView: View {
 
     @ViewBuilder
     private var content: some View {
-        if let idx = router.flashedButtonIndex ?? router.hoveredButtonIndex,
-           !router.cancelledButton,
-           settings.topButtons.indices.contains(idx) {
+        if let cancelled = router.cancelledMessage {
+            Image(systemName: "xmark.circle.fill")
+                .foregroundStyle(Color.red.opacity(0.92))
+            Text(cancelled)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Color.red.opacity(0.92))
+        } else if let idx = router.flashedButtonIndex ?? router.hoveredButtonIndex,
+                  settings.topButtons.indices.contains(idx) {
             let btn = settings.topButtons[idx]
             let label = btn.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? btn.action.defaultLabel : btn.label
             Image(systemName: btn.action.systemImage).foregroundStyle(.orange)
-            Text(label)
+            Text(router.flashedButtonIndex != nil ? label : "Release: \(label)")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(.orange)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
         } else if let msg = router.statusMessage {
-            Text(msg).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+            Text(msg)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.white)
+                .lineLimit(1)
         } else if router.activeZone == .leftBrightness {
             Image(systemName: "sun.max.fill").foregroundStyle(.yellow)
-            Text(router.brightnessLevel.map { "\(Int(($0 * 100).rounded()))%" } ?? router.brightnessTarget.rawValue)
+            Text(router.brightnessLevel.map {
+                let pct = "\(Int(($0 * 100).rounded()))%"
+                return router.brightnessIsPreview ? "\(pct) · lift" : pct
+            } ?? router.brightnessTarget.rawValue)
                 .font(.system(size: 13, weight: .semibold, design: .monospaced))
                 .foregroundStyle(.yellow)
         } else if router.activeZone == .rightVolume {
             Image(systemName: router.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill").foregroundStyle(.cyan)
-            Text(router.isMuted ? "Muted" : (router.volumeLevel.map { "\(Int(($0 * 100).rounded()))%" } ?? "Volume"))
+            Text(router.isMuted && !router.volumeIsPreview ? "Muted" : (router.volumeLevel.map {
+                let pct = "\(Int(($0 * 100).rounded()))%"
+                return router.volumeIsPreview ? "\(pct) · lift" : pct
+            } ?? "Volume"))
                 .font(.system(size: 13, weight: .semibold, design: .monospaced))
                 .foregroundStyle(.cyan)
         } else if router.activeZone == .bottomMedia || router.bottomPulseText != nil {
             Image(systemName: router.bottomDirection < 0 ? "backward.fill" : "forward.fill").foregroundStyle(.green)
-            Text(router.bottomPulseText ?? (settings.bottomEdgeMode == .seekArrows ? "Seek ←/→" : "Skip Prev/Next"))
+            Text(router.bottomPulseText ?? (settings.doubleTapToSeek ? "2× Tap ±5s · Swipe" : "Tap ±5s · Swipe"))
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(.green)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
         } else if router.isPassthrough {
             Text("Passthrough").font(.system(size: 13, weight: .medium)).foregroundStyle(.white.opacity(0.85))
         } else {

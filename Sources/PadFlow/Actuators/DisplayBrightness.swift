@@ -76,21 +76,49 @@ final class DisplayBrightness {
         ddc.refreshServices()
     }
 
-    /// Reads the cached/current brightness for the display currently under the pointer.
-    var currentBrightness: (value: Float?, target: TargetKind) {
+    /// Reads the cached/current brightness and display ID for the display currently under the pointer.
+    var currentBrightnessInfo: (displayID: CGDirectDisplayID, value: Float?, target: TargetKind) {
         let displayID = displayUnderPointer()
         if CGDisplayIsBuiltin(displayID) != 0 {
-            return (getBuiltInBrightness(displayID), .builtIn)
+            return (displayID, getBuiltInBrightness(displayID), .builtIn)
         }
         if let v = ddc.cachedBrightness(for: displayID) {
-            return (v, .external)
+            return (displayID, v, .external)
         }
-        return (nil, ddc.hasService(for: displayID) ? .external : .unsupported)
+        return (displayID, nil, ddc.hasService(for: displayID) ? .external : .unsupported)
+    }
+
+    /// Reads the cached/current brightness for the display currently under the pointer.
+    var currentBrightness: (value: Float?, target: TargetKind) {
+        let info = currentBrightnessInfo
+        return (info.value, info.target)
     }
 
     @discardableResult
-    func stepBrightness(delta: Float) -> BrightnessResult {
-        let displayID = displayUnderPointer()
+    func setBrightness(target: Float, on explicitDisplayID: CGDirectDisplayID? = nil) -> BrightnessResult {
+        let displayID = explicitDisplayID ?? displayUnderPointer()
+        let clamped = max(0.0, min(1.0, target))
+        if CGDisplayIsBuiltin(displayID) != 0 {
+            guard let current = getBuiltInBrightness(displayID) else {
+                return BrightnessResult(value: nil, didChange: false, target: .unsupported)
+            }
+            let changed = abs(clamped - current) > 0.0005
+            guard changed else {
+                return BrightnessResult(value: current, didChange: false, target: .builtIn)
+            }
+            let ok = setBuiltInBrightness(displayID, value: clamped)
+            return BrightnessResult(value: ok ? clamped : current, didChange: ok, target: .builtIn)
+        }
+
+        guard ddc.hasService(for: displayID) else {
+            return BrightnessResult(value: nil, didChange: false, target: .unsupported)
+        }
+        return ddc.set(displayID: displayID, value: clamped)
+    }
+
+    @discardableResult
+    func stepBrightness(delta: Float, on explicitDisplayID: CGDirectDisplayID? = nil) -> BrightnessResult {
+        let displayID = explicitDisplayID ?? displayUnderPointer()
         if CGDisplayIsBuiltin(displayID) != 0 {
             guard let current = getBuiltInBrightness(displayID) else {
                 return BrightnessResult(value: nil, didChange: false, target: .unsupported)
@@ -254,6 +282,29 @@ private final class ExternalDDCWorker: @unchecked Sendable {
         lock.withLock {
             pendingWrites.removeAll()
         }
+    }
+
+    func set(displayID: CGDirectDisplayID, value: Float) -> DisplayBrightness.BrightnessResult {
+        var didChange = false
+        let clamped = max(0.0, min(1.0, value))
+        var resolvedValue: Float?
+
+        lock.withLock {
+            guard services[displayID] != nil else { return }
+            let maxVal = maxValues[displayID] ?? 100
+            let current = brightnessCache[displayID]
+            didChange = current.map { abs(clamped - $0) > 0.0005 } ?? true
+            if didChange {
+                brightnessCache[displayID] = clamped
+                pendingWrites[displayID] = Int((clamped * Float(maxVal)).rounded())
+                scheduleFlushLocked()
+                resolvedValue = clamped
+            } else {
+                resolvedValue = current
+            }
+        }
+
+        return DisplayBrightness.BrightnessResult(value: resolvedValue, didChange: didChange, target: .external)
     }
 
     func step(displayID: CGDirectDisplayID, delta: Float) -> DisplayBrightness.BrightnessResult {

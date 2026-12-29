@@ -14,7 +14,8 @@ struct RouterDispatch: Sendable {
     let trackingClaimed: Bool
     let activeDeviceID: UInt64
     let releasedClaim: Bool
-    let bottomMode: BottomEdgeMode
+    let isCancelled: Bool
+    let isPassthrough: Bool
     let tapFromPhysicalClick: Bool
 }
 
@@ -47,7 +48,6 @@ final class RouterOwner: @unchecked Sendable {
     private var router = Router()
     private var enabled = false
     private var generation: UInt64 = 0
-    private var bottomMode: BottomEdgeMode = .seekArrows
     private var perDevice: [UInt64: [TouchSample]] = [:]
     private var deviceForKey: [UInt64: UInt64] = [:]
     private var contactKeys: [DeviceTouchID: UInt64] = [:]
@@ -62,7 +62,7 @@ final class RouterOwner: @unchecked Sendable {
     private var prevPhaseWasPassthrough = false
     private var prevTrackingKey: UInt64?
     private var prevTrackingZone: Zone?
-    private var prevTrackFired = false
+    private var prevTrackArmed = false
     private var prevClaimed = false
 
     private init() {}
@@ -97,7 +97,6 @@ final class RouterOwner: @unchecked Sendable {
         side: Float? = nil,
         top: Float? = nil,
         bottom: Float? = nil,
-        bottomMode: BottomEdgeMode? = nil,
         sliderSensitivity: Float? = nil,
         palmMajorAxisThreshold: Float? = nil
     ) {
@@ -105,14 +104,9 @@ final class RouterOwner: @unchecked Sendable {
             if let side { router.side = max(0.04, min(0.16, side)) }
             if let top { router.top = max(0.08, min(0.24, top)) }
             if let bottom { router.bottom = max(0.08, min(0.22, bottom)) }
-            if let bottomMode {
-                self.bottomMode = bottomMode
-                router.bottomEmitsSteps = (bottomMode == .seekArrows)
-            }
             if let sliderSensitivity {
                 let s = max(0.5, min(2.5, sliderSensitivity))
                 router.step = 0.06 / s
-                router.bottomStep = 0.055 / s
             }
             if let palmMajorAxisThreshold {
                 let clamped = max(1.0, min(60.0, palmMajorAxisThreshold))
@@ -258,7 +252,7 @@ final class RouterOwner: @unchecked Sendable {
             let wasIdle = (router.phase == .idle)
             let wasTracking = (prevTrackingKey != nil)
             let wasTrackingBottom = (prevTrackingZone == .bottom)
-            let wasTrackFired = prevTrackFired
+            let wasTrackArmed = prevTrackArmed
             let wasClaimed = prevClaimed
             let wasPassthrough = prevPhaseWasPassthrough
 
@@ -271,6 +265,7 @@ final class RouterOwner: @unchecked Sendable {
 
             let currentTrack = router.activeTrack
             let isPassthrough = (router.phase == .passthrough)
+            let isCancelled = (router.phase == .cancelled)
             let isClaimed = router.pointerClaimed
 
             if currentTrack == nil {
@@ -288,7 +283,7 @@ final class RouterOwner: @unchecked Sendable {
                 needAnchorForKey = t.key
                 if t.zone == .bottom {
                     let side = t.x0 < 0.5 ? "left" : "right"
-                    diagLogs.append("[a] bottom-zone-enter mode=\(bottomMode.rawValue) side=\(side)")
+                    diagLogs.append("[a] bottom-zone-enter side=\(side)")
                     if t.x0 <= router.side || t.x0 >= (1.0 - router.side) {
                         diagLogs.append("[a] bottom-corner-precedence capturedBy=bottom")
                     }
@@ -332,15 +327,15 @@ final class RouterOwner: @unchecked Sendable {
                 }
             }
 
-            if wasTrackingBottom && currentTrack == nil && !wasTrackFired {
+            if wasTrackingBottom && currentTrack == nil {
                 let didFire = rawIntents.contains {
                     switch $0 {
-                    case .tap, .swipe, .step: return true
+                    case .tap, .swipeCommit, .sliderCommit: return true
                     default: return false
                     }
                 }
                 if !didFire {
-                    diagLogs.append("[b] bottom-cancelled-before-fire mode=\(bottomMode.rawValue) passthrough=\(isPassthrough)")
+                    diagLogs.append("[b] bottom-cancelled-before-fire armed=\(wasTrackArmed) passthrough=\(isPassthrough) cancelled=\(isCancelled)")
                 }
             }
 
@@ -365,7 +360,7 @@ final class RouterOwner: @unchecked Sendable {
 
             prevTrackingKey = newKey
             prevTrackingZone = newZone
-            prevTrackFired = currentTrack?.fired ?? false
+            prevTrackArmed = currentTrack?.armedSwipeForward != nil
             prevClaimed = isClaimed
             prevPhaseWasPassthrough = isPassthrough
             updatePhaseLabelLocked()
@@ -379,7 +374,8 @@ final class RouterOwner: @unchecked Sendable {
                     trackingClaimed: isClaimed,
                     activeDeviceID: activeDevID,
                     releasedClaim: releasedClaim,
-                    bottomMode: bottomMode,
+                    isCancelled: isCancelled,
+                    isPassthrough: isPassthrough,
                     tapFromPhysicalClick: clickedToPass
                 )
             }
@@ -402,10 +398,10 @@ final class RouterOwner: @unchecked Sendable {
         if let dispatch {
             DispatchQueue.main.async {
                 guard RouterOwner.shared.isCurrentGeneration(dispatch.generation) else { return }
-                if dispatch.releasedClaim {
+                if dispatch.releasedClaim || dispatch.intents.contains(.cancel) {
                     EventTapInterceptor.shared.restoreCursorAssociation()
                 }
-                if dispatch.intents.contains(.claim) {
+                if dispatch.intents.contains(where: { if case .claim = $0 { return true }; return false }) {
                     EventTapInterceptor.shared.warpToAnchorIfClaimed()
                 }
                 ZoneRouter.shared.handle(dispatch)
@@ -429,7 +425,7 @@ final class RouterOwner: @unchecked Sendable {
         prevPhaseWasPassthrough = false
         prevTrackingKey = nil
         prevTrackingZone = nil
-        prevTrackFired = false
+        prevTrackArmed = false
         prevClaimed = false
         snap.touches = []
         snap.fingers = 0
@@ -445,6 +441,8 @@ final class RouterOwner: @unchecked Sendable {
             snap.phaseLabel = "IDLE"
         case .ignored:
             snap.phaseLabel = "IGNORED"
+        case .cancelled:
+            snap.phaseLabel = "CANCELLED"
         case .passthrough:
             snap.phaseLabel = "PASSTHROUGH"
         case let .tracking(t):

@@ -50,6 +50,10 @@ final class AudioController {
         refreshDefaultDevice()
     }
 
+    var activeDeviceID: AudioDeviceID {
+        defaultDeviceID != kAudioObjectUnknown ? defaultDeviceID : Self.fetchDefaultOutputDevice()
+    }
+
     /// Current output volume in 0.0...1.0, or nil if the active device exposes no scalar volume.
     var volume: Float? {
         getVolume(device: defaultDeviceID)
@@ -60,11 +64,39 @@ final class AudioController {
         getMute(device: defaultDeviceID)
     }
 
+    /// Sets output volume directly to `value` on the specified (or current default) device.
+    /// Optionally unmutes when raising volume, or restores an explicit mute state on revert.
+    @discardableResult
+    func applyVolume(
+        _ value: Float,
+        on explicitDeviceID: AudioDeviceID? = nil,
+        unmuteIfRaising: Bool = false,
+        explicitMute: Bool? = nil
+    ) -> (value: Float?, didChange: Bool) {
+        let device = explicitDeviceID.flatMap { $0 != kAudioObjectUnknown ? $0 : nil } ?? activeDeviceID
+        guard device != kAudioObjectUnknown else {
+            return (nil, false)
+        }
+        let target = max(0.0, min(1.0, value))
+        let current = getVolume(device: device)
+        let volumeChanged = current.map { abs(target - $0) > 0.0005 } ?? true
+        var applied = false
+        if volumeChanged {
+            applied = setVolume(target, device: device)
+        }
+        if let explicitMute, getMute(device: device) != explicitMute {
+            _ = setMute(explicitMute, device: device)
+        } else if unmuteIfRaising, (applied || !volumeChanged), getMute(device: device) == true {
+            _ = setMute(false, device: device)
+        }
+        return (applied ? target : current, applied)
+    }
+
     /// Adjusts output volume by `delta` (positive or negative).
     /// Returns the resulting volume (when readable) and whether a change actually occurred.
     @discardableResult
-    func stepVolume(delta: Float) -> (value: Float?, didChange: Bool) {
-        let device = defaultDeviceID != kAudioObjectUnknown ? defaultDeviceID : Self.fetchDefaultOutputDevice()
+    func stepVolume(delta: Float, on explicitDeviceID: AudioDeviceID? = nil) -> (value: Float?, didChange: Bool) {
+        let device = explicitDeviceID.flatMap { $0 != kAudioObjectUnknown ? $0 : nil } ?? activeDeviceID
         guard device != kAudioObjectUnknown else {
             if delta > 0 { SyntheticEvents.soundUp() } else if delta < 0 { SyntheticEvents.soundDown() }
             return (nil, delta != 0)
