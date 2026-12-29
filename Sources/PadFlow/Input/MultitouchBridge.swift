@@ -48,10 +48,12 @@ public final class MultitouchBridge: @unchecked Sendable {
     private var fnGetDeviceID: GetDeviceIDFn?
     private var fnIsBuiltIn: IsBuiltInFn?
 
+    // `lock` protects activeDevices, deviceIDMap, deviceLists, and onFrameHandler.
+    // `handle` and `fn*` are assigned once in `init`.
     private let lock = NSLock()
     private var activeDevices: [MTDeviceRef] = []
     private var deviceIDMap: [UInt: UInt64] = [:]
-    private var wakeObserver: NSObjectProtocol?
+    private var deviceLists: [CFArray] = []
     private var onFrameHandler: ((TouchFrame) -> Void)?
 
     private init() {
@@ -91,26 +93,9 @@ public final class MultitouchBridge: @unchecked Sendable {
         lock.unlock()
 
         attachAllDevices()
-
-        if wakeObserver == nil {
-            wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
-                forName: NSWorkspace.didWakeNotification,
-                object: nil,
-                queue: .main
-            ) { [weak self] _ in
-                // Give macOS HID stack a short beat to re-enumerate trackpads after wake.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                    self?.restartDevices()
-                }
-            }
-        }
     }
 
     public func stop() {
-        if let wakeObserver {
-            NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)
-            self.wakeObserver = nil
-        }
         detachAllDevices()
         lock.lock()
         onFrameHandler = nil
@@ -137,6 +122,9 @@ public final class MultitouchBridge: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
 
+        // Retain the CFArray that owns the raw MTDeviceRef pointers until detach.
+        deviceLists.append(list)
+
         for i in 0..<count {
             guard let rawPtr = CFArrayGetValueAtIndex(list, i) else { continue }
             let device = UnsafeMutableRawPointer(mutating: rawPtr)
@@ -155,13 +143,17 @@ public final class MultitouchBridge: @unchecked Sendable {
     private func detachAllDevices() {
         lock.lock()
         let devices = activeDevices
+        let lists = deviceLists
         activeDevices.removeAll()
         deviceIDMap.removeAll()
+        deviceLists.removeAll()
         lock.unlock()
 
-        for device in devices {
-            fnUnregister?(device, mtContactCallback)
-            fnStop?(device)
+        withExtendedLifetime(lists) {
+            for device in devices {
+                fnUnregister?(device, mtContactCallback)
+                fnStop?(device)
+            }
         }
     }
 

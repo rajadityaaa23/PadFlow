@@ -16,7 +16,15 @@ struct ModifierMonitor {
     }
 
     /// Re-read after the tap was disabled or the Mac slept, so a missed key-up cannot stick.
-    mutating func resync() -> Bool? { set(CGEventSource.flagsState(.hidSystemState)) }
+    /// Falls back to hardware keyState when flagsState omits device-specific modifier bits.
+    mutating func resync() -> Bool? {
+        let flags = CGEventSource.flagsState(.hidSystemState)
+        let down = (flags.rawValue & key.deviceMask != 0)
+            || CGEventSource.keyState(.hidSystemState, key: CGKeyCode(key.code))
+        guard down != isDown else { return nil }
+        isDown = down
+        return down
+    }
 
     private mutating func set(_ flags: CGEventFlags) -> Bool? {
         let down = flags.rawValue & key.deviceMask != 0
