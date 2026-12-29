@@ -9,9 +9,9 @@ struct PadFlowApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            PopoverView(settings: PadSettings.shared)
+            PopoverView(settings: PadSettings.shared, router: ZoneRouter.shared)
         } label: {
-            MenuBarIconLabel(settings: PadSettings.shared)
+            MenuBarIconLabel(settings: PadSettings.shared, router: ZoneRouter.shared)
         }
         .menuBarExtraStyle(.window)
     }
@@ -19,18 +19,20 @@ struct PadFlowApp: App {
 
 private struct MenuBarIconLabel: View {
     @ObservedObject var settings: PadSettings
+    @ObservedObject var router: ZoneRouter
+
+    private var activeSymbol: String {
+        if !settings.isEnabled { return "hand.raised.slash" }
+        return router.transientMenuIcon ?? "rectangle.and.hand.point.up.left.fill"
+    }
 
     var body: some View {
-        if settings.isEnabled {
-            Image(systemName: "rectangle.and.hand.point.up.left.fill")
-                .symbolRenderingMode(.monochrome)
-                .accessibilityLabel("PadFlow On")
-        } else {
-            Image(systemName: "hand.raised.slash")
-                .symbolRenderingMode(.monochrome)
-                .opacity(0.6)
-                .accessibilityLabel("PadFlow Off")
-        }
+        Image(systemName: activeSymbol)
+            .symbolRenderingMode(.monochrome)
+            .contentTransition(.symbolEffect(.replace))
+            .animation(.easeInOut(duration: 0.16), value: activeSymbol)
+            .opacity(settings.isEnabled ? 1.0 : 0.6)
+            .accessibilityLabel(settings.isEnabled ? "PadFlow On" : "PadFlow Off")
     }
 }
 
@@ -215,12 +217,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct PopoverView: View {
     @Environment(\.colorScheme) private var colorScheme
     @ObservedObject var settings: PadSettings
+    @ObservedObject var router: ZoneRouter
     @State private var showButtonEditor = false
     @State private var showEdgeSizes = false
     @State private var showDiagnostics = false
     @State private var isTrusted = AXIsProcessTrusted()
     @State private var trackpadCount = MultitouchBridge.shared.connectedDeviceIDs.count
     @State private var isWindowVisible = true
+    @State private var brightnessDragDisplayID: CGDirectDisplayID?
     // Memory-only calibration values (majorAxis scalars only, never coordinates).
     @State private var recordedFingertip: Float?
     @State private var recordedPalm: Float?
@@ -248,7 +252,7 @@ struct PopoverView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             headerCard
-            miniPadCard
+            liveControlCard
             quickControlsCard
             collapsibleSectionsCard
             footerRow
@@ -269,6 +273,9 @@ struct PopoverView: View {
         .onAppear {
             isWindowVisible = true
             refreshStatus()
+        }
+        .onDisappear {
+            brightnessDragDisplayID = nil
         }
         .onChange(of: settings.isEnabled) { _, _ in
             refreshStatus()
@@ -358,134 +365,182 @@ struct PopoverView: View {
             .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
     }
 
-    // MARK: - Visual Mini-Pad Card
+    // MARK: - Live Interactive Control Card
 
     private var brtAccent: Color {
-        colorScheme == .dark ? .yellow : Color(red: 0.72, green: 0.50, blue: 0.0)
+        colorScheme == .dark ? .yellow : Color(red: 0.78, green: 0.56, blue: 0.0)
     }
 
     private var volAccent: Color {
-        colorScheme == .dark ? .cyan : Color(red: 0.0, green: 0.52, blue: 0.68)
+        colorScheme == .dark ? .cyan : Color(red: 0.0, green: 0.55, blue: 0.72)
     }
 
-    private var mediaAccent: Color {
-        colorScheme == .dark ? .green : Color(red: 0.12, green: 0.56, blue: 0.24)
+    private var volumeButtonSymbol: String {
+        if router.isMuted { return "speaker.slash.fill" }
+        let lvl = router.volumeLevel ?? 0.5
+        if lvl <= 0.005 { return "speaker.fill" }
+        if lvl < 0.34 { return "speaker.wave.1.fill" }
+        if lvl < 0.67 { return "speaker.wave.2.fill" }
+        return "speaker.wave.3.fill"
     }
 
-    private var topAccent: Color {
-        colorScheme == .dark ? .orange : Color(red: 0.84, green: 0.42, blue: 0.02)
-    }
-
-    private var miniPadCard: some View {
-        CardContainer(padding: 10) {
-            VStack(spacing: 7) {
-                // Top Row (Orange): 5 Buttons
-                HStack(spacing: 3) {
-                    ForEach(0..<PadZones.topButtonCount, id: \.self) { _ in
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .fill(Color.orange.opacity(colorScheme == .dark ? 0.22 : 0.15))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                    .strokeBorder(Color.orange.opacity(0.45), lineWidth: 0.6)
-                            )
-                            .frame(height: 16)
-                    }
-                }
-                .overlay(
-                    Text("5 Top Buttons")
-                        .font(.system(size: 8.5, weight: .semibold))
-                        .foregroundStyle(topAccent)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 1.5)
+    private var liveControlCard: some View {
+        CardContainer(padding: 11) {
+            VStack(spacing: 10) {
+                // 1. Live Brightness Bar
+                HStack(alignment: .center, spacing: 9) {
+                    Image(systemName: "sun.max.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(brtAccent)
+                        .frame(width: 24, height: 24)
                         .background(
-                            Capsule()
-                                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.88))
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(Color.yellow.opacity(colorScheme == .dark ? 0.16 : 0.22))
                         )
-                )
 
-                // Middle Row: Yellow BRT | Center Hint | Cyan VOL
-                HStack(spacing: 6) {
-                    VStack(spacing: 2) {
-                        Image(systemName: "sun.max.fill")
-                            .font(.system(size: 9, weight: .semibold))
-                        Text("BRT")
-                            .font(.system(size: 7.5, weight: .bold, design: .monospaced))
-                    }
-                    .foregroundStyle(brtAccent)
-                    .frame(width: 34, height: 50)
-                    .background(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .fill(Color.yellow.opacity(colorScheme == .dark ? 0.14 : 0.18))
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .strokeBorder(brtAccent.opacity(0.42), lineWidth: 0.7)
-                    )
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 6) {
+                            Text("Brightness")
+                                .font(.system(size: 11.5, weight: .semibold))
+                            if router.brightnessTarget == .external {
+                                Text(router.brightnessDisplayName ?? "External")
+                                    .font(.system(size: 9, weight: .semibold))
+                                    .foregroundStyle(brtAccent)
+                                    .lineLimit(1)
+                                    .truncationMode(.tail)
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 1.5)
+                                    .background(
+                                        Capsule().fill(Color.yellow.opacity(colorScheme == .dark ? 0.16 : 0.22))
+                                    )
+                                    .overlay(
+                                        Capsule().strokeBorder(brtAccent.opacity(0.35), lineWidth: 0.5)
+                                    )
+                            }
+                            Spacer(minLength: 4)
+                            Text(router.brightnessLevel.map { "\(Int(($0 * 100).rounded()))%" } ?? "N/A")
+                                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                        }
 
-                    VStack(spacing: 3) {
-                        Text("Native Trackpad")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(.primary.opacity(0.82))
-                        Text("Applies on lift · veer off edge to cancel")
-                            .font(.system(size: 9, weight: .medium))
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                            .fixedSize(horizontal: false, vertical: true)
+                        InteractiveLevelBar(
+                            value: router.brightnessLevel ?? 0,
+                            accent: brtAccent,
+                            trackColor: Color.yellow.opacity(colorScheme == .dark ? 0.15 : 0.20),
+                            isEnabled: router.brightnessTarget != .unsupported,
+                            accessibilityLabel: "Brightness",
+                            accessibilityValue: router.brightnessLevel.map { "\(Int(($0 * 100).rounded())) percent" } ?? "Unavailable",
+                            onChanged: { frac in
+                                let targetID = brightnessDragDisplayID ?? DisplayBrightness.shared.currentBrightnessInfo.displayID
+                                brightnessDragDisplayID = targetID
+                                router.setBrightnessFromUI(frac, on: targetID)
+                            },
+                            onEnded: {
+                                brightnessDragDisplayID = nil
+                            }
+                        )
                     }
-                    .frame(maxWidth: .infinity, minHeight: 50)
-                    .padding(.horizontal, 6)
-                    .background(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .fill(Color.primary.opacity(0.03))
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .strokeBorder(Color.primary.opacity(0.07), lineWidth: 0.6)
-                    )
-
-                    VStack(spacing: 2) {
-                        Image(systemName: "speaker.wave.2.fill")
-                            .font(.system(size: 9, weight: .semibold))
-                        Text("VOL")
-                            .font(.system(size: 7.5, weight: .bold, design: .monospaced))
-                    }
-                    .foregroundStyle(volAccent)
-                    .frame(width: 34, height: 50)
-                    .background(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .fill(Color.cyan.opacity(colorScheme == .dark ? 0.14 : 0.12))
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .strokeBorder(volAccent.opacity(0.42), lineWidth: 0.7)
-                    )
                 }
 
-                // Bottom Bar (Green): Double-Tap ±5s / Swipe Skip
-                HStack(spacing: 6) {
-                    Image(systemName: "backward.end.fill")
-                        .font(.system(size: 8.5, weight: .bold))
-                    Spacer()
-                    Text(settings.doubleTapToSeek ? "2× Tap ±5s  ·  Swipe Skip" : "Tap ±5s  ·  Swipe Skip")
-                        .font(.system(size: 9.5, weight: .semibold))
-                    Spacer()
-                    Image(systemName: "forward.end.fill")
-                        .font(.system(size: 8.5, weight: .bold))
+                Divider().opacity(0.55)
+
+                // 2. Live Volume Bar (with clickable Mute button)
+                HStack(alignment: .center, spacing: 9) {
+                    Button {
+                        router.toggleMuteFromUI()
+                    } label: {
+                        Image(systemName: volumeButtonSymbol)
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(router.isMuted ? .secondary : volAccent)
+                            .frame(width: 24, height: 24)
+                            .background(
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .fill(router.isMuted
+                                          ? Color.primary.opacity(0.08)
+                                          : Color.cyan.opacity(colorScheme == .dark ? 0.16 : 0.18))
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .help(router.isMuted ? "Unmute" : "Mute")
+                    .accessibilityLabel(router.isMuted ? "Unmute" : "Mute")
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 6) {
+                            Text("Volume")
+                                .font(.system(size: 11.5, weight: .semibold))
+                            Spacer(minLength: 4)
+                            Text(router.isMuted ? "Muted" : (router.volumeLevel.map { "\(Int(($0 * 100).rounded()))%" } ?? "N/A"))
+                                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(router.isMuted ? .primary : .secondary)
+                        }
+
+                        InteractiveLevelBar(
+                            value: router.isMuted ? 0 : (router.volumeLevel ?? 0),
+                            accent: router.isMuted ? .secondary : volAccent,
+                            trackColor: Color.cyan.opacity(colorScheme == .dark ? 0.15 : 0.18),
+                            isEnabled: router.volumeLevel != nil,
+                            accessibilityLabel: "Volume",
+                            accessibilityValue: router.isMuted ? "Muted" : (router.volumeLevel.map { "\(Int(($0 * 100).rounded())) percent" } ?? "Unavailable"),
+                            onChanged: { frac in
+                                router.setVolumeFromUI(frac)
+                            }
+                        )
+                    }
                 }
-                .foregroundStyle(mediaAccent)
-                .padding(.horizontal, 10)
-                .frame(height: 20)
-                .background(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(Color.green.opacity(colorScheme == .dark ? 0.14 : 0.12))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .strokeBorder(mediaAccent.opacity(0.42), lineWidth: 0.7)
-                )
+
+                // 3. Live Action & Media Activity Pill
+                liveActivityPill
             }
-            .opacity(settings.isEnabled ? 1.0 : 0.55)
         }
+    }
+
+    private var liveActivityPill: some View {
+        let isActive = router.liveActivityText != nil
+        let displayText = router.liveActivityText ?? (settings.isEnabled ? "Ready" : "Paused")
+        let tint: Color = {
+            guard isActive else { return .secondary }
+            switch router.liveActivityKind {
+            case .brightness:
+                return brtAccent
+            case .volume:
+                return volAccent
+            case .media:
+                return colorScheme == .dark ? .green : Color(red: 0.12, green: 0.56, blue: 0.24)
+            case .action, .warning:
+                return .orange
+            }
+        }()
+
+        return HStack(spacing: 6) {
+            if isActive {
+                Image(systemName: router.liveActivityIcon ?? "sparkles")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(tint)
+                    .contentTransition(.symbolEffect(.replace))
+            } else {
+                Circle()
+                    .fill(settings.isEnabled ? Color.green.opacity(0.65) : Color.secondary.opacity(0.45))
+                    .frame(width: 6, height: 6)
+            }
+            Text(displayText)
+                .font(.system(size: 10.5, weight: isActive ? .semibold : .medium))
+                .foregroundStyle(isActive ? Color.primary : Color.secondary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .frame(maxWidth: .infinity)
+        .background(
+            Capsule()
+                .fill(isActive ? tint.opacity(colorScheme == .dark ? 0.16 : 0.12) : Color.primary.opacity(0.045))
+        )
+        .overlay(
+            Capsule()
+                .strokeBorder(isActive ? tint.opacity(0.38) : Color.primary.opacity(0.07), lineWidth: 0.65)
+        )
+        .animation(.easeInOut(duration: 0.18), value: router.liveActivityText)
+        .animation(.easeInOut(duration: 0.18), value: router.liveActivityIcon)
     }
 
     // MARK: - Quick Controls Card
@@ -522,24 +577,6 @@ struct PopoverView: View {
                     }
                     Spacer()
                     Toggle("Double-tap to seek", isOn: $settings.doubleTapToSeek)
-                        .toggleStyle(.switch)
-                        .labelsHidden()
-                        .controlSize(.mini)
-                }
-
-                Divider().opacity(0.6)
-
-                HStack(spacing: 8) {
-                    RowIconBadge(symbol: "slider.vertical.3", tint: brtAccent)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("Apply sliders on lift")
-                            .font(.system(size: 12, weight: .medium))
-                        Text(settings.applySlidersOnLift ? "Preview live · veer cancels" : "Live adjust · veer reverts")
-                            .font(.system(size: 10))
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Toggle("Apply sliders on lift", isOn: $settings.applySlidersOnLift)
                         .toggleStyle(.switch)
                         .labelsHidden()
                         .controlSize(.mini)
@@ -621,7 +658,7 @@ struct PopoverView: View {
                                 }
                                 .labelsHidden()
                                 .controlSize(.small)
-                                .frame(width: 110)
+                                .frame(width: 122)
                             }
                         }
                         HStack {
@@ -800,11 +837,94 @@ struct PopoverView: View {
         isTrusted = AXIsProcessTrusted()
         trackpadCount = MultitouchBridge.shared.connectedDeviceIDs.count
         settings.refreshLaunchAtLoginStatus()
+        router.refreshLevels()
     }
 
     private func openAccessibilitySettings() {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
             NSWorkspace.shared.open(url)
+        }
+    }
+}
+
+private struct InteractiveLevelBar: View {
+    let value: Float
+    let accent: Color
+    let trackColor: Color
+    let isEnabled: Bool
+    let accessibilityLabel: String
+    let accessibilityValue: String
+    let onChanged: (Float) -> Void
+    var onEnded: (() -> Void)?
+
+    @State private var isDragging = false
+    @State private var lastSent: Float = -1
+
+    var body: some View {
+        let clamped = CGFloat(max(0, min(1, value)))
+        GeometryReader { geo in
+            let width = max(1, geo.size.width)
+            let thumbSize: CGFloat = isDragging ? 13 : 11
+            let fillWidth = max(0, min(width, width * clamped))
+            let thumbOffset = max(0, min(width - thumbSize, fillWidth - thumbSize * 0.5))
+
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(trackColor)
+                    .frame(height: 8)
+                Capsule()
+                    .fill(accent.opacity(isEnabled ? 0.92 : 0.35))
+                    .frame(width: max(fillWidth, clamped > 0 ? 8 : 0), height: 8)
+                Circle()
+                    .fill(Color.white)
+                    .frame(width: thumbSize, height: thumbSize)
+                    .shadow(color: Color.black.opacity(0.22), radius: isDragging ? 2.5 : 1.5, y: 0.5)
+                    .overlay(
+                        Circle().strokeBorder(accent.opacity(isEnabled ? 0.45 : 0.2), lineWidth: 0.75)
+                    )
+                    .offset(x: thumbOffset)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { gesture in
+                        guard isEnabled else { return }
+                        let frac = Float(max(0, min(1, gesture.location.x / width)))
+                        let shouldEmit = !isDragging
+                            || abs(frac - lastSent) >= 0.004
+                            || (frac == 0 && lastSent != 0)
+                            || (frac == 1 && lastSent != 1)
+                        isDragging = true
+                        if shouldEmit {
+                            lastSent = frac
+                            onChanged(frac)
+                        }
+                    }
+                    .onEnded { _ in
+                        isDragging = false
+                        lastSent = -1
+                        onEnded?()
+                    }
+            )
+        }
+        .frame(height: 16)
+        .opacity(isEnabled ? 1.0 : 0.55)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityLabel)
+        .accessibilityValue(accessibilityValue)
+        .accessibilityAdjustableAction { direction in
+            guard isEnabled else { return }
+            switch direction {
+            case .increment:
+                onChanged(min(1, value + 0.05))
+                onEnded?()
+            case .decrement:
+                onChanged(max(0, value - 0.05))
+                onEnded?()
+            @unknown default:
+                break
+            }
         }
     }
 }

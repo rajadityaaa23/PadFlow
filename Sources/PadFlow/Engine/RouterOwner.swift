@@ -330,7 +330,7 @@ final class RouterOwner: @unchecked Sendable {
             if wasTrackingBottom && currentTrack == nil {
                 let didFire = rawIntents.contains {
                     switch $0 {
-                    case .tap, .swipeCommit, .sliderCommit: return true
+                    case .tap, .swipeCommit: return true
                     default: return false
                     }
                 }

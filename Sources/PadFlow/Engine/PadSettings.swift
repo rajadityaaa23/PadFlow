@@ -21,10 +21,9 @@ enum HUDMode: String, CaseIterable, Identifiable, Sendable {
 enum TopButtonAction: String, Codable, CaseIterable, Identifiable, Sendable {
     case notes
     case screenshot
-    case showDesktop
+    case missionControl
     case playPause
     case mute
-    case missionControl
     case lockScreen
     case copy
     case paste
@@ -39,10 +38,9 @@ enum TopButtonAction: String, Codable, CaseIterable, Identifiable, Sendable {
         switch self {
         case .notes: return "Notes"
         case .screenshot: return "Screenshot"
-        case .showDesktop: return "Show Desktop"
+        case .missionControl: return "Mission Control"
         case .playPause: return "Play/Pause"
         case .mute: return "Mute"
-        case .missionControl: return "Mission Ctrl"
         case .lockScreen: return "Lock"
         case .copy: return "Copy"
         case .paste: return "Paste"
@@ -56,11 +54,10 @@ enum TopButtonAction: String, Codable, CaseIterable, Identifiable, Sendable {
     var systemImage: String {
         switch self {
         case .notes: return "note.text"
-        case .screenshot: return "viewfinder"
-        case .showDesktop: return "menubar.dock.rectangle"
+        case .screenshot: return "camera.viewfinder"
+        case .missionControl: return "rectangle.3.group"
         case .playPause: return "playpause.fill"
         case .mute: return "speaker.slash.fill"
-        case .missionControl: return "rectangle.3.group"
         case .lockScreen: return "lock.fill"
         case .copy: return "doc.on.doc"
         case .paste: return "doc.on.clipboard"
@@ -82,7 +79,7 @@ struct TopButtonConfig: Codable, Identifiable, Equatable, Sendable {
     static let defaults: [TopButtonConfig] = [
         TopButtonConfig(index: 0, label: "Notes", action: .notes),
         TopButtonConfig(index: 1, label: "Screenshot", action: .screenshot),
-        TopButtonConfig(index: 2, label: "Show Desktop", action: .showDesktop),
+        TopButtonConfig(index: 2, label: "Mission Control", action: .missionControl),
         TopButtonConfig(index: 3, label: "Play/Pause", action: .playPause),
         TopButtonConfig(index: 4, label: "Mute", action: .mute),
     ]
@@ -105,7 +102,6 @@ final class PadSettings: ObservableObject {
         static let isEnabled = "isEnabled"
         static let hudMode = "hudMode"
         static let doubleTapToSeek = "doubleTapToSeek"
-        static let applySlidersOnLift = "applySlidersOnLift"
         static let sideEdgeWidth = "sideEdgeWidth"
         static let topEdgeHeight = "topEdgeHeight"
         static let bottomEdgeHeight = "bottomEdgeHeight"
@@ -132,12 +128,6 @@ final class PadSettings: ObservableObject {
     @Published var doubleTapToSeek: Bool {
         didSet {
             UserDefaults.standard.set(doubleTapToSeek, forKey: Keys.doubleTapToSeek)
-        }
-    }
-
-    @Published var applySlidersOnLift: Bool {
-        didSet {
-            UserDefaults.standard.set(applySlidersOnLift, forKey: Keys.applySlidersOnLift)
         }
     }
 
@@ -207,11 +197,6 @@ final class PadSettings: ObservableObject {
         } else {
             doubleTapToSeek = true
         }
-        if defaults.object(forKey: Keys.applySlidersOnLift) != nil {
-            applySlidersOnLift = defaults.bool(forKey: Keys.applySlidersOnLift)
-        } else {
-            applySlidersOnLift = true
-        }
 
         if defaults.object(forKey: Keys.sideEdgeWidth) != nil {
             let w = defaults.float(forKey: Keys.sideEdgeWidth)
@@ -248,17 +233,22 @@ final class PadSettings: ObservableObject {
             palmMajorAxisThreshold = RouterOwner.defaultPalmMajorAxisThreshold
         }
 
+        let migratedTopButtons: Bool
         if let data = defaults.data(forKey: Keys.topButtons),
-           let decoded = try? JSONDecoder().decode([TopButtonConfig].self, from: data),
-           decoded.count == PadZones.topButtonCount {
-            topButtons = decoded
+           let migrated = Self.decodeAndMigrateTopButtons(from: data) {
+            topButtons = migrated.buttons
+            migratedTopButtons = migrated.didMigrate
         } else {
             topButtons = TopButtonConfig.defaults
+            migratedTopButtons = false
         }
 
         let initStatus = SMAppService.mainApp.status
         launchAtLogin = initStatus == .enabled
         launchAtLoginRequiresApproval = initStatus == .requiresApproval
+        if migratedTopButtons {
+            saveTopButtons()
+        }
         syncToRouter()
     }
 
@@ -296,6 +286,42 @@ final class PadSettings: ObservableObject {
         if trimmed.isEmpty || trimmed == previousDefault {
             topButtons[index].label = action.defaultLabel
         }
+    }
+
+    private struct RawTopButtonConfig: Decodable {
+        let index: Int
+        let label: String
+        let action: String
+    }
+
+    /// Migrates saved `showDesktop` entries to `missionControl` while preserving all other custom labels/actions.
+    private static func decodeAndMigrateTopButtons(from data: Data) -> (buttons: [TopButtonConfig], didMigrate: Bool)? {
+        guard let rawButtons = try? JSONDecoder().decode([RawTopButtonConfig].self, from: data),
+              rawButtons.count == PadZones.topButtonCount else {
+            return nil
+        }
+
+        var didMigrate = false
+        var result: [TopButtonConfig] = []
+        result.reserveCapacity(rawButtons.count)
+
+        for (offset, raw) in rawButtons.enumerated() {
+            let trimmedLabel = raw.label.trimmingCharacters(in: .whitespacesAndNewlines)
+            if raw.action == "showDesktop" {
+                didMigrate = true
+                let isDefaultShowDesktopLabel = trimmedLabel.isEmpty
+                    || trimmedLabel.caseInsensitiveCompare("Show Desktop") == .orderedSame
+                let label = isDefaultShowDesktopLabel ? TopButtonAction.missionControl.defaultLabel : raw.label
+                result.append(TopButtonConfig(index: raw.index, label: label, action: .missionControl))
+            } else if let action = TopButtonAction(rawValue: raw.action) {
+                result.append(TopButtonConfig(index: raw.index, label: raw.label, action: action))
+            } else {
+                didMigrate = true
+                let fallback = TopButtonConfig.defaults[min(max(0, offset), TopButtonConfig.defaults.count - 1)]
+                result.append(TopButtonConfig(index: raw.index, label: fallback.label, action: fallback.action))
+            }
+        }
+        return (result, didMigrate)
     }
 
     private func saveTopButtons() {

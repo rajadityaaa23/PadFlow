@@ -1,6 +1,5 @@
 import AppKit
 import CoreGraphics
-import Darwin
 import os
 import PadFlowCore
 
@@ -48,29 +47,8 @@ enum SyntheticEvents {
     private static let kVK_ANSI_Q: CGKeyCode = 0x0C
     private static let kVK_ANSI_4: CGKeyCode = 0x15
     private static let kVK_Space: CGKeyCode = 0x31
-    private static let kVK_F11: CGKeyCode = 0x67
     private static let kVK_LeftArrow: CGKeyCode = 0x7B
     private static let kVK_RightArrow: CGKeyCode = 0x7C
-
-    private typealias CoreDockSendNotificationFn = @convention(c) (CFString, UnsafeMutableRawPointer?) -> Void
-
-    /// Dynamically resolved CoreDockSendNotification from ApplicationServices.framework.
-    private static let coreDockNotify: CoreDockSendNotificationFn? = {
-        let paths = [
-            "/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices",
-            "/System/Library/Frameworks/ApplicationServices.framework/Frameworks/HIServices.framework/HIServices"
-        ]
-        for path in paths {
-            guard let handle = dlopen(path, RTLD_LAZY),
-                  let sym = dlsym(handle, "CoreDockSendNotification") else {
-                continue
-            }
-            return unsafeBitCast(sym, to: CoreDockSendNotificationFn.self)
-        }
-        return nil
-    }()
-
-    static var hasCoreDockNotification: Bool { coreDockNotify != nil }
 
     static func isSynthetic(_ event: CGEvent) -> Bool {
         event.getIntegerValueField(.eventSourceUserData) == userDataMarker
@@ -152,18 +130,16 @@ enum SyntheticEvents {
         postKey(kVK_ANSI_4, flags: [.maskShift, .maskCommand])
     }
 
-    static func showDesktop() {
-        if let notify = coreDockNotify {
-            notify("com.apple.showdesktop.awake" as CFString, nil)
-        } else {
-            // Fallback only when CoreDockSendNotification is unavailable.
-            postKey(kVK_F11, flags: [.maskSecondaryFn])
-        }
-    }
-
+    @MainActor
     static func missionControl() {
-        if let notify = coreDockNotify {
-            notify("com.apple.expose.awake" as CFString, nil)
+        let url = URL(fileURLWithPath: "/System/Applications/Mission Control.app")
+        let config = NSWorkspace.OpenConfiguration()
+        config.activates = true
+        NSWorkspace.shared.openApplication(at: url, configuration: config) { _, error in
+            if let error {
+                let nsError = error as NSError
+                mediaLog.error("[mc] openApplication failed domain=\(nsError.domain, privacy: .public) code=\(nsError.code)")
+            }
         }
     }
 

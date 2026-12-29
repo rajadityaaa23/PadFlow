@@ -23,10 +23,9 @@ public struct Contact: Equatable, Sendable {
 
 /// Pure intents emitted by `Router.update(...)` for its owner to execute.
 public enum Intent: Equatable, Sendable {
-    case cancel                                  // abort gesture, discard pending slider/swipe, release pointer
-    case claim(Zone)                             // lock pointer anchor; snapshot baseline for sliders
-    case sliderPreview(Zone, deltaSteps: Int)    // vertical step delta while finger is down (preview only in commit-on-lift mode)
-    case sliderCommit(Zone)                      // finger lifted cleanly inside edge corridor -> apply final value
+    case cancel                                  // abort gesture, discard pending swipe/tap, release pointer
+    case claim(Zone)                             // lock pointer anchor for sliders or bottom swipe
+    case step(Zone, Int)                         // live vertical step delta for left/right sliders
     case swipeArmed(forward: Bool)               // bottom swipe reached >= 0.12 -> show "Release for Next/Prev" preview
     case swipeCommit(forward: Bool)              // finger lifted cleanly while armed -> trigger Next/Prev once
     case tap(Zone, x: Float)                     // clean tap lifted on top/bottom
@@ -87,7 +86,6 @@ public struct Router: Sendable {
         public var claimY: Float
         public var travel: Float = 0
         public var claimed = false
-        public var hasSliderDelta = false
         public var armedSwipeForward: Bool?
         public var peakSwipeDX: Float = 0
 
@@ -174,9 +172,6 @@ public struct Router: Sendable {
         guard let f = contacts.first else {
             defer { phase = .idle }
             guard case let .tracking(t) = phase else { return [] }
-            if (t.zone == .left || t.zone == .right), t.claimed, t.hasSliderDelta {
-                return [.sliderCommit(t.zone)]
-            }
             if t.zone == .bottom, let forward = t.armedSwipeForward {
                 return [.swipeCommit(forward: forward)]
             }
@@ -235,20 +230,11 @@ public struct Router: Sendable {
                         return []
                     }
                 } else {
-                    let leftCorridorExceeded = (t.zone == .left) && (f.x > side + 0.05)
-                    let rightCorridorExceeded = (t.zone == .right) && (f.x < (1 - side) - 0.05)
-                    let horizontalVeer = abs(f.x - t.claimX) >= 0.05
-                    if leftCorridorExceeded || rightCorridorExceeded || horizontalVeer {
-                        phase = .cancelled
-                        return [.cancel]
-                    }
-
                     let safeStep = max(0.001, step)
                     let n = Int((f.y - t.lastY) / safeStep)
                     if n != 0 {
                         t.lastY += Float(n) * safeStep
-                        t.hasSliderDelta = true
-                        out.append(.sliderPreview(t.zone, deltaSteps: n))
+                        out.append(.step(t.zone, n))
                     }
                 }
 

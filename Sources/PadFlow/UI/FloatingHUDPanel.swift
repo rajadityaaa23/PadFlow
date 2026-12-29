@@ -165,9 +165,8 @@ private struct FullPadMapView: View {
                     symbol: "sun.max.fill",
                     color: .yellow,
                     level: router.brightnessLevel,
-                    subtitle: router.brightnessIsPreview ? "Lift to apply" : router.brightnessTarget.rawValue,
-                    isActive: router.activeZone == .leftBrightness,
-                    isPreview: router.brightnessIsPreview
+                    subtitle: router.brightnessTarget.rawValue,
+                    isActive: router.activeZone == .leftBrightness
                 )
                 .frame(width: 68)
 
@@ -197,10 +196,9 @@ private struct FullPadMapView: View {
                     title: "VOL",
                     symbol: router.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
                     color: .cyan,
-                    level: (router.isMuted && !router.volumeIsPreview) ? 0 : router.volumeLevel,
-                    subtitle: router.volumeIsPreview ? "Lift to apply" : (router.isMuted ? "Muted" : nil),
-                    isActive: router.activeZone == .rightVolume,
-                    isPreview: router.volumeIsPreview
+                    level: router.isMuted ? 0 : router.volumeLevel,
+                    subtitle: router.isMuted ? "Muted" : nil,
+                    isActive: router.activeZone == .rightVolume
                 )
                 .frame(width: 68)
             }
@@ -242,23 +240,13 @@ private struct FullPadMapView: View {
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.9))
         } else if router.activeZone == .leftBrightness {
-            VStack(spacing: 2) {
-                Text(brightnessHeadline)
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.yellow)
-                Text(router.brightnessIsPreview ? "Release to apply · veer right to cancel" : "Veer right to cancel & revert")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.65))
-            }
+            Text(brightnessHeadline)
+                .font(.system(size: 15, weight: .semibold, design: .rounded))
+                .foregroundStyle(.yellow)
         } else if router.activeZone == .rightVolume {
-            VStack(spacing: 2) {
-                Text(volumeHeadline)
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.cyan)
-                Text(router.volumeIsPreview ? "Release to apply · veer left to cancel" : "Veer left to cancel & revert")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.65))
-            }
+            Text(volumeHeadline)
+                .font(.system(size: 15, weight: .semibold, design: .rounded))
+                .foregroundStyle(.cyan)
         } else if router.activeZone == .bottomMedia || router.bottomPulseText != nil {
             let tapHint = settings.doubleTapToSeek ? "2× Tap: ±5s" : "Tap: ±5s"
             let hint: String = {
@@ -284,7 +272,7 @@ private struct FullPadMapView: View {
                 }
             }
         } else {
-            Text("Applies on lift · veer off edge to cancel")
+            Text("Top & bottom apply on lift · veer to cancel")
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(.white.opacity(0.55))
         }
@@ -298,10 +286,9 @@ private struct FullPadMapView: View {
     }
 
     private var volumeHeadline: String {
-        if router.isMuted && !router.volumeIsPreview { return "Volume Muted" }
+        if router.isMuted { return "Volume Muted" }
         if let lvl = router.volumeLevel {
-            let suffix = router.isMuted ? " (Muted)" : ""
-            return "Volume \(Int((lvl * 100).rounded()))%\(suffix)"
+            return "Volume \(Int((lvl * 100).rounded()))%"
         }
         return "Volume"
     }
@@ -387,7 +374,6 @@ private struct VerticalSliderHUD: View {
     let level: Float?
     let subtitle: String?
     let isActive: Bool
-    var isPreview = false
 
     var body: some View {
         VStack(spacing: 4) {
@@ -400,7 +386,7 @@ private struct VerticalSliderHUD: View {
                     RoundedRectangle(cornerRadius: 6, style: .continuous)
                         .fill(color.opacity(0.16))
                     RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(color.opacity(isPreview ? 0.72 : (isActive ? 0.92 : 0.55)))
+                        .fill(color.opacity(isActive ? 0.92 : 0.55))
                         .frame(height: geo.size.height * fraction)
                 }
             }
@@ -424,10 +410,7 @@ private struct VerticalSliderHUD: View {
         )
         .overlay(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(
-                    color.opacity(isActive ? 0.95 : 0.35),
-                    style: isPreview ? StrokeStyle(lineWidth: 1.5, dash: [4, 2]) : StrokeStyle(lineWidth: isActive ? 1.5 : 1)
-                )
+                .strokeBorder(color.opacity(isActive ? 0.95 : 0.35), lineWidth: isActive ? 1.5 : 1)
         )
     }
 }
@@ -481,18 +464,12 @@ private struct MinimalHUDView: View {
                 .lineLimit(1)
         } else if router.activeZone == .leftBrightness {
             Image(systemName: "sun.max.fill").foregroundStyle(.yellow)
-            Text(router.brightnessLevel.map {
-                let pct = "\(Int(($0 * 100).rounded()))%"
-                return router.brightnessIsPreview ? "\(pct) · lift" : pct
-            } ?? router.brightnessTarget.rawValue)
+            Text(router.brightnessLevel.map { "\(Int(($0 * 100).rounded()))%" } ?? router.brightnessTarget.rawValue)
                 .font(.system(size: 13, weight: .semibold, design: .monospaced))
                 .foregroundStyle(.yellow)
         } else if router.activeZone == .rightVolume {
             Image(systemName: router.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill").foregroundStyle(.cyan)
-            Text(router.isMuted && !router.volumeIsPreview ? "Muted" : (router.volumeLevel.map {
-                let pct = "\(Int(($0 * 100).rounded()))%"
-                return router.volumeIsPreview ? "\(pct) · lift" : pct
-            } ?? "Volume"))
+            Text(router.isMuted ? "Muted" : (router.volumeLevel.map { "\(Int(($0 * 100).rounded()))%" } ?? "Volume"))
                 .font(.system(size: 13, weight: .semibold, design: .monospaced))
                 .foregroundStyle(.cyan)
         } else if router.activeZone == .bottomMedia || router.bottomPulseText != nil {

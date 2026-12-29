@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import CoreAudio
 import CoreGraphics
@@ -15,6 +16,14 @@ enum ActiveZone: Equatable, Sendable {
     case bottomMedia
 }
 
+enum ActivityKind: Equatable, Sendable {
+    case brightness
+    case volume
+    case media
+    case action
+    case warning
+}
+
 /// Applies pure `Router` intents onto system actuators, haptics, and live HUD state.
 @MainActor
 final class ZoneRouter: ObservableObject {
@@ -30,10 +39,13 @@ final class ZoneRouter: ObservableObject {
 
     @Published private(set) var brightnessLevel: Float?
     @Published private(set) var brightnessTarget: DisplayBrightness.TargetKind = .builtIn
-    @Published private(set) var brightnessIsPreview = false
+    @Published private(set) var brightnessDisplayName: String?
     @Published private(set) var volumeLevel: Float?
-    @Published private(set) var volumeIsPreview = false
     @Published private(set) var isMuted = false
+    @Published private(set) var transientMenuIcon: String?
+    @Published private(set) var liveActivityIcon: String?
+    @Published private(set) var liveActivityText: String?
+    @Published private(set) var liveActivityKind: ActivityKind = .action
     @Published private(set) var bottomPulseText: String?
     @Published private(set) var bottomDirection: Int = 0        // -1 left, +1 right, 0 idle
     @Published private(set) var bottomArmedDirection: Int = 0   // -1 armed Prev, +1 armed Next, 0 none
@@ -41,27 +53,24 @@ final class ZoneRouter: ObservableObject {
     @Published private(set) var statusMessage: String?
     @Published private(set) var cancelledMessage: String?
 
+    private static let transientIconDuration: Duration = .seconds(3.0)
+
     private var activeDeviceID: UInt64 = 0
     private var isClaimed = false
+    private var trackingSliderZone = false
 
-    private var brightnessBaseline: Float?
     private var brightnessDisplayID: CGDirectDisplayID?
-    private var brightnessPendingDelta: Float = 0
-    private var brightnessDidMutateLive = false
-
-    private var volumeBaseline: Float?
-    private var muteBaseline: Bool?
     private var volumeDeviceID: AudioDeviceID?
-    private var volumePendingSteps: Int = 0
-    private var volumeDidMutateLive = false
 
     private var seekChain = SeekChain(doubleTapToSeek: true)
     private var mediaFeedbackSeq: Int = 0
+    private var transientActivitySeq: Int = 0
     private var mediaEpoch: UInt64 = 0
     private var flashClearWorkItem: DispatchWorkItem?
     private var bottomClearWorkItem: DispatchWorkItem?
     private var statusClearWorkItem: DispatchWorkItem?
     private var cancelledClearWorkItem: DispatchWorkItem?
+    private var transientClearTask: Task<Void, Never>?
     private var settingsCancellable: AnyCancellable?
 
     private init() {
@@ -73,11 +82,58 @@ final class ZoneRouter: ObservableObject {
     }
 
     func refreshLevels() {
-        let b = DisplayBrightness.shared.currentBrightness
-        brightnessLevel = b.value
-        brightnessTarget = b.target
+        let info = DisplayBrightness.shared.currentBrightnessInfo
+        brightnessLevel = info.value
+        brightnessTarget = info.target
+        brightnessDisplayName = Self.displayName(for: info.displayID)
         volumeLevel = AudioController.shared.volume
         isMuted = AudioController.shared.isMuted ?? false
+    }
+
+    func setBrightnessFromUI(_ value: Float, on explicitDisplayID: CGDirectDisplayID? = nil) {
+        let clamped = max(0.0, min(1.0, value))
+        let targetDisplayID = explicitDisplayID ?? DisplayBrightness.shared.currentBrightnessInfo.displayID
+        let prev = brightnessLevel ?? clamped
+        let res = DisplayBrightness.shared.setBrightness(target: clamped, on: targetDisplayID)
+        brightnessLevel = res.value ?? brightnessLevel
+        brightnessTarget = res.target
+        brightnessDisplayName = Self.displayName(for: targetDisplayID)
+        let label = brightnessLevel.map { "Brightness \(Int(($0 * 100).rounded()))%" } ?? "Brightness (\(res.target.rawValue))"
+        let increasing = clamped > prev || (clamped == prev && clamped > 0.005)
+        showTransientActivity(icon: increasing ? "sun.max.fill" : "sun.min.fill", text: label, kind: .brightness)
+    }
+
+    func setVolumeFromUI(_ value: Float) {
+        let clamped = max(0.0, min(1.0, value))
+        let prev = volumeLevel ?? clamped
+        let shouldUnmute = isMuted && clamped > 0.001
+        let res = AudioController.shared.applyVolume(
+            clamped,
+            explicitMute: shouldUnmute ? false : nil
+        )
+        if let v = res.value {
+            volumeLevel = v
+        } else if res.didChange {
+            volumeLevel = clamped
+        }
+        isMuted = AudioController.shared.isMuted ?? (shouldUnmute ? false : isMuted)
+        let label = isMuted ? "Muted" : (volumeLevel.map { "Volume \(Int(($0 * 100).rounded()))%" } ?? "Volume")
+        let increasing = clamped > prev || (clamped == prev && clamped > 0.005)
+        let icon = Self.volumeMenuIcon(level: volumeLevel, increasing: increasing, muted: isMuted)
+        showTransientActivity(icon: icon, text: label, kind: .volume)
+    }
+
+    func toggleMuteFromUI() {
+        let mutedNow = AudioController.shared.toggleMute() ?? !isMuted
+        isMuted = mutedNow
+        if let v = AudioController.shared.volume {
+            volumeLevel = v
+        }
+        showTransientActivity(
+            icon: mutedNow ? "speaker.slash.fill" : "speaker.wave.2.fill",
+            text: mutedNow ? "Muted" : "Unmuted",
+            kind: .volume
+        )
     }
 
     func reset() {
@@ -89,13 +145,16 @@ final class ZoneRouter: ObservableObject {
         statusClearWorkItem = nil
         cancelledClearWorkItem?.cancel()
         cancelledClearWorkItem = nil
+        clearTransientActivity()
         activeZone = .none
         hoveredButtonIndex = nil
         flashedButtonIndex = nil
         fineControl = false
         isPassthrough = false
         isClaimed = false
-        clearPendingSliders(restoreBaselineHUD: false)
+        trackingSliderZone = false
+        brightnessDisplayID = nil
+        volumeDeviceID = nil
         bottomPulseText = nil
         bottomDirection = 0
         bottomArmedDirection = 0
@@ -131,14 +190,16 @@ final class ZoneRouter: ObservableObject {
             switch intent {
             case .cancel:
                 handledCancel = true
+                let wasSliderZone = trackingSliderZone || activeZone == .leftBrightness || activeZone == .rightVolume
                 let hadActiveGesture = isClaimed
                     || activeZone != .none
                     || bottomArmedDirection != 0
                     || hoveredButtonIndex != nil
-                revertLiveSlidersIfNeeded()
-                clearPendingSliders(restoreBaselineHUD: true)
+                brightnessDisplayID = nil
+                volumeDeviceID = nil
                 seekChain.end()
                 isClaimed = false
+                trackingSliderZone = false
                 fineControl = false
                 hoveredButtonIndex = nil
                 bottomHoverSide = 0
@@ -153,7 +214,7 @@ final class ZoneRouter: ObservableObject {
                     clearTransientMessages()
                 } else {
                     isPassthrough = false
-                    if hadActiveGesture || dispatch.isCancelled {
+                    if !wasSliderZone && (hadActiveGesture || dispatch.isCancelled) {
                         showCancelled()
                     }
                 }
@@ -167,24 +228,16 @@ final class ZoneRouter: ObservableObject {
                     seekChain.end()
                     activeZone = .leftBrightness
                     let info = DisplayBrightness.shared.currentBrightnessInfo
-                    brightnessBaseline = info.value
                     brightnessDisplayID = info.displayID
-                    brightnessPendingDelta = 0
-                    brightnessDidMutateLive = false
-                    brightnessIsPreview = PadSettings.shared.applySlidersOnLift
                     brightnessLevel = info.value
                     brightnessTarget = info.target
+                    brightnessDisplayName = Self.displayName(for: info.displayID)
                 case .right:
                     seekChain.end()
                     activeZone = .rightVolume
-                    volumeBaseline = AudioController.shared.volume
-                    muteBaseline = AudioController.shared.isMuted
                     volumeDeviceID = AudioController.shared.activeDeviceID
-                    volumePendingSteps = 0
-                    volumeDidMutateLive = false
-                    volumeIsPreview = PadSettings.shared.applySlidersOnLift
-                    volumeLevel = volumeBaseline
-                    isMuted = muteBaseline ?? false
+                    volumeLevel = AudioController.shared.volume
+                    isMuted = AudioController.shared.isMuted ?? false
                 case .bottom:
                     activeZone = .bottomMedia
                     bottomHoverSide = dispatch.trackingX0 < 0.5 ? -1 : 1
@@ -197,12 +250,8 @@ final class ZoneRouter: ObservableObject {
                     break
                 }
 
-            case let .sliderPreview(zone, deltaSteps):
-                handleSliderPreview(zone: zone, count: deltaSteps)
-
-            case let .sliderCommit(zone):
-                handledCommitOrStatus = true
-                handleSliderCommit(zone: zone)
+            case let .step(zone, deltaSteps):
+                handleSliderStep(zone: zone, count: deltaSteps)
 
             case let .swipeArmed(forward):
                 clearTransientMessages()
@@ -242,6 +291,7 @@ final class ZoneRouter: ObservableObject {
         if let zone = dispatch.trackingZone {
             isPassthrough = false
             isClaimed = dispatch.trackingClaimed
+            trackingSliderZone = (zone == .left || zone == .right)
             switch zone {
             case .top:
                 clearTransientMessages()
@@ -273,6 +323,7 @@ final class ZoneRouter: ObservableObject {
             }
         } else {
             isClaimed = false
+            trackingSliderZone = false
             fineControl = false
             hoveredButtonIndex = nil
             bottomHoverSide = 0
@@ -280,7 +331,8 @@ final class ZoneRouter: ObservableObject {
                 bottomArmedDirection = 0
             }
             if !handledCancel {
-                clearPendingSliders(restoreBaselineHUD: false)
+                brightnessDisplayID = nil
+                volumeDeviceID = nil
             }
             activeZone = .none
             if !dispatch.intents.contains(.cancel) {
@@ -312,188 +364,45 @@ final class ZoneRouter: ObservableObject {
         }
     }
 
-    // MARK: - Sliders (Commit-on-Lift default + Live-with-Revert optional)
+    // MARK: - Live Sliders (Exempt from Commit-on-Lift / Veer-Cancel)
 
-    private func handleSliderPreview(zone: Zone, count: Int) {
+    private func handleSliderStep(zone: Zone, count: Int) {
         guard count != 0 else { return }
 
         let flags = CGEventSource.flagsState(.hidSystemState)
         let fine = flags.contains(.maskShift) && flags.contains(.maskAlternate)
         fineControl = fine
         let stepDelta = Float(count) * (fine ? Self.verticalDeltaPerStep * 0.25 : Self.verticalDeltaPerStep)
-        let commitOnLift = PadSettings.shared.applySlidersOnLift
 
         switch zone {
         case .left:
-            if commitOnLift && !brightnessDidMutateLive {
-                brightnessIsPreview = true
-                if let baseline = brightnessBaseline {
-                    let prev = brightnessLevel ?? baseline
-                    let next = max(0.0, min(1.0, prev + stepDelta))
-                    let changed = abs(next - prev) > 0.0005
-                    brightnessLevel = next
-                    brightnessPendingDelta = next - baseline
-                    if changed {
-                        HapticEngine.shared.tick(deviceID: activeDeviceID, actuationID: 3)
-                    }
-                } else {
-                    brightnessPendingDelta += stepDelta
-                    HapticEngine.shared.tick(deviceID: activeDeviceID, actuationID: 3)
-                }
-            } else {
-                brightnessIsPreview = false
-                let res = DisplayBrightness.shared.stepBrightness(delta: stepDelta, on: brightnessDisplayID)
-                brightnessLevel = res.value ?? brightnessLevel
-                brightnessTarget = res.target
-                if res.didChange {
-                    brightnessDidMutateLive = true
-                    HapticEngine.shared.tick(deviceID: activeDeviceID, actuationID: 3)
-                }
-            }
-
-        case .right:
-            if commitOnLift && !volumeDidMutateLive {
-                volumeIsPreview = true
-                volumePendingSteps += count
-                if let baseline = volumeBaseline {
-                    let prev = volumeLevel ?? baseline
-                    let next = max(0.0, min(1.0, prev + stepDelta))
-                    let changed = abs(next - prev) > 0.0005
-                    volumeLevel = next
-                    if next > baseline && muteBaseline == true {
-                        isMuted = false
-                    } else if next <= baseline, let muteBaseline {
-                        isMuted = muteBaseline
-                    }
-                    if changed {
-                        HapticEngine.shared.tick(deviceID: activeDeviceID, actuationID: 3)
-                    }
-                } else {
-                    HapticEngine.shared.tick(deviceID: activeDeviceID, actuationID: 3)
-                }
-            } else {
-                volumeIsPreview = false
-                let res = AudioController.shared.stepVolume(delta: stepDelta, on: volumeDeviceID)
-                if let v = res.value { volumeLevel = v }
-                if let m = AudioController.shared.isMuted { isMuted = m }
-                if res.didChange {
-                    volumeDidMutateLive = true
-                    HapticEngine.shared.tick(deviceID: activeDeviceID, actuationID: 3)
-                }
-            }
-
-        case .top, .bottom:
-            break
-        }
-    }
-
-    private func handleSliderCommit(zone: Zone) {
-        switch zone {
-        case .left:
-            if !brightnessDidMutateLive {
-                if let baseline = brightnessBaseline, let target = brightnessLevel {
-                    if abs(target - baseline) > 0.0005 {
-                        let res = DisplayBrightness.shared.setBrightness(target: target, on: brightnessDisplayID)
-                        let finalValue = res.value ?? target
-                        brightnessLevel = finalValue
-                        brightnessTarget = res.target
-                        showStatus("Brightness \(Int((finalValue * 100).rounded()))%", duration: 0.55)
-                    }
-                } else if abs(brightnessPendingDelta) > 0.0005 {
-                    let res = DisplayBrightness.shared.stepBrightness(delta: brightnessPendingDelta, on: brightnessDisplayID)
-                    brightnessLevel = res.value ?? brightnessLevel
-                    brightnessTarget = res.target
-                    if let v = res.value {
-                        showStatus("Brightness \(Int((v * 100).rounded()))%", duration: 0.55)
-                    }
-                }
-            }
-            clearLeftSliderState(restoreBaselineHUD: false)
-
-        case .right:
-            if !volumeDidMutateLive {
-                if let baseline = volumeBaseline, let target = volumeLevel {
-                    if abs(target - baseline) > 0.0005 {
-                        let res = AudioController.shared.applyVolume(
-                            target,
-                            on: volumeDeviceID,
-                            unmuteIfRaising: target > baseline
-                        )
-                        let finalValue = res.value ?? target
-                        volumeLevel = finalValue
-                        let mutedNow = AudioController.shared.isMuted ?? isMuted
-                        isMuted = mutedNow
-                        let pct = Int((finalValue * 100).rounded())
-                        showStatus(mutedNow ? "Volume \(pct)% (Muted)" : "Volume \(pct)%", duration: 0.55)
-                    }
-                } else if volumePendingSteps != 0 {
-                    let singleDelta: Float = volumePendingSteps > 0 ? Self.verticalDeltaPerStep : -Self.verticalDeltaPerStep
-                    for _ in 0..<abs(volumePendingSteps) {
-                        _ = AudioController.shared.stepVolume(delta: singleDelta, on: volumeDeviceID)
-                    }
-                    volumeLevel = AudioController.shared.volume
-                    if let m = AudioController.shared.isMuted { isMuted = m }
-                }
-            }
-            clearRightSliderState(restoreBaselineHUD: false)
-
-        case .top, .bottom:
-            break
-        }
-    }
-
-    private func revertLiveSlidersIfNeeded() {
-        if brightnessDidMutateLive, let baseline = brightnessBaseline {
-            let res = DisplayBrightness.shared.setBrightness(target: baseline, on: brightnessDisplayID)
-            brightnessLevel = res.value ?? baseline
+            let res = DisplayBrightness.shared.stepBrightness(delta: stepDelta, on: brightnessDisplayID)
+            brightnessLevel = res.value ?? brightnessLevel
             brightnessTarget = res.target
-        }
-        if volumeDidMutateLive, let baseline = volumeBaseline {
-            let res = AudioController.shared.applyVolume(
-                baseline,
-                on: volumeDeviceID,
-                explicitMute: muteBaseline
-            )
-            volumeLevel = res.value ?? baseline
-            if let muteBaseline {
-                isMuted = muteBaseline
-            } else if let m = AudioController.shared.isMuted {
-                isMuted = m
+            if let displayID = brightnessDisplayID {
+                brightnessDisplayName = Self.displayName(for: displayID)
             }
-        }
-    }
-
-    private func clearPendingSliders(restoreBaselineHUD: Bool) {
-        clearLeftSliderState(restoreBaselineHUD: restoreBaselineHUD)
-        clearRightSliderState(restoreBaselineHUD: restoreBaselineHUD)
-    }
-
-    private func clearLeftSliderState(restoreBaselineHUD: Bool) {
-        if restoreBaselineHUD, let baseline = brightnessBaseline {
-            brightnessLevel = baseline
-        }
-        brightnessIsPreview = false
-        brightnessBaseline = nil
-        brightnessDisplayID = nil
-        brightnessPendingDelta = 0
-        brightnessDidMutateLive = false
-    }
-
-    private func clearRightSliderState(restoreBaselineHUD: Bool) {
-        if restoreBaselineHUD {
-            if let baseline = volumeBaseline {
-                volumeLevel = baseline
+            if res.didChange {
+                HapticEngine.shared.tick(deviceID: activeDeviceID, actuationID: 3)
             }
-            if let muteBaseline {
-                isMuted = muteBaseline
+            let icon = count >= 0 ? "sun.max.fill" : "sun.min.fill"
+            let label = brightnessLevel.map { "Brightness \(Int(($0 * 100).rounded()))%" } ?? "Brightness (\(res.target.rawValue))"
+            showTransientActivity(icon: icon, text: label, kind: .brightness)
+
+        case .right:
+            let res = AudioController.shared.stepVolume(delta: stepDelta, on: volumeDeviceID)
+            if let v = res.value { volumeLevel = v }
+            if let m = AudioController.shared.isMuted { isMuted = m }
+            if res.didChange {
+                HapticEngine.shared.tick(deviceID: activeDeviceID, actuationID: 3)
             }
+            let icon = Self.volumeMenuIcon(level: volumeLevel, increasing: count >= 0, muted: isMuted)
+            let label = isMuted ? "Muted" : (volumeLevel.map { "Volume \(Int(($0 * 100).rounded()))%" } ?? (count >= 0 ? "Volume Up" : "Volume Down"))
+            showTransientActivity(icon: icon, text: label, kind: .volume)
+
+        case .top, .bottom:
+            break
         }
-        volumeIsPreview = false
-        volumeBaseline = nil
-        muteBaseline = nil
-        volumeDeviceID = nil
-        volumePendingSteps = 0
-        volumeDidMutateLive = false
     }
 
     // MARK: - Buttons & Media
@@ -523,11 +432,14 @@ final class ZoneRouter: ObservableObject {
 
         let mag = abs(step.signedTotal)
         let label = forward ? "+\(mag)s" : "−\(mag)s"
+        let pillLabel = forward ? "Forward +\(mag)s" : "Back −\(mag)s"
+        let icon = Self.seekMenuIcon(signedSeconds: step.signedTotal)
         mediaFeedbackSeq &+= 1
         let seq = mediaFeedbackSeq
         let epoch = mediaEpoch
         mediaLog.info("[c] actuator-called target=mediaRemoteSeek chainID=\(step.id) seekDelta=\(step.signedTotal) seq=\(seq) source=\(source, privacy: .public)")
         pulseBottom(text: label, direction: dir, duration: 0.55)
+        let activitySeq = showTransientActivity(icon: icon, text: pillLabel, kind: .media)
         HapticEngine.shared.tick(deviceID: activeDeviceID)
 
         Task { [weak self] in
@@ -538,7 +450,7 @@ final class ZoneRouter: ObservableObject {
                 requestSeq: seq
             )
             await MainActor.run {
-                self?.applyMediaOutcome(outcome, seq: seq, direction: dir)
+                self?.applyMediaOutcome(outcome, seq: seq, direction: dir, fallbackIcon: icon, activitySeq: activitySeq)
             }
         }
     }
@@ -549,24 +461,42 @@ final class ZoneRouter: ObservableObject {
         let epoch = mediaEpoch
         let dir = forward ? 1 : -1
         let optimistic = forward ? "Next" : "Prev"
+        let icon = forward ? "forward.end.fill" : "backward.end.fill"
         mediaLog.info("[c] actuator-called target=\(forward ? "nextTrack" : "previousTrack", privacy: .public) seq=\(seq) source=\(source, privacy: .public)")
         pulseBottom(text: optimistic, direction: dir, duration: 0.50)
+        let activitySeq = showTransientActivity(
+            icon: icon,
+            text: forward ? "Next Track" : "Previous Track",
+            kind: .media
+        )
 
         Task { [weak self] in
             let outcome = await MediaRemoteController.shared.skip(epoch: epoch, seq: seq, forward: forward)
             await MainActor.run {
-                self?.applyMediaOutcome(outcome, seq: seq, direction: dir)
+                self?.applyMediaOutcome(outcome, seq: seq, direction: dir, fallbackIcon: icon, activitySeq: activitySeq)
             }
         }
     }
 
-    private func applyMediaOutcome(_ outcome: MediaRemoteOutcome, seq: Int, direction: Int) {
+    private func applyMediaOutcome(
+        _ outcome: MediaRemoteOutcome,
+        seq: Int,
+        direction: Int,
+        fallbackIcon: String,
+        activitySeq: Int
+    ) {
         guard seq == mediaFeedbackSeq else { return }
         switch outcome {
         case .noActiveMedia:
             pulseBottom(text: "No active media", direction: direction, duration: 0.90)
+            if activitySeq == transientActivitySeq {
+                showTransientActivity(icon: fallbackIcon, text: "No active media", kind: .warning)
+            }
         case let .unavailable(label):
             pulseBottom(text: label, direction: direction, duration: 0.90)
+            if activitySeq == transientActivitySeq {
+                showTransientActivity(icon: fallbackIcon, text: label, kind: .warning)
+            }
         case .ok, .droppedStale, .cancelled:
             break
         }
@@ -585,16 +515,16 @@ final class ZoneRouter: ObservableObject {
         case .notes:
             SyntheticEvents.openNotes()
             showStatus(displayName)
+            showTransientActivity(icon: Self.menuIcon(for: .notes, muted: isMuted), text: displayName, kind: .action)
         case .screenshot:
             SyntheticEvents.screenshotInteractive()
             showStatus("\(displayName) (⇧⌘4)")
-        case .showDesktop:
-            SyntheticEvents.showDesktop()
-            showStatus(displayName)
+            showTransientActivity(icon: Self.menuIcon(for: .screenshot, muted: isMuted), text: displayName, kind: .action)
         case .playPause:
             mediaLog.info("[c] actuator-called target=playPause source=topButton")
             SyntheticEvents.playPause()
             showStatus(displayName)
+            showTransientActivity(icon: Self.menuIcon(for: .playPause, muted: isMuted), text: "Play / Pause", kind: .media)
         case .mute:
             if let muted = AudioController.shared.toggleMute() {
                 isMuted = muted
@@ -603,33 +533,132 @@ final class ZoneRouter: ObservableObject {
                 isMuted.toggle()
                 showStatus("\(displayName) toggled")
             }
+            if let v = AudioController.shared.volume {
+                volumeLevel = v
+            }
+            showTransientActivity(
+                icon: Self.menuIcon(for: .mute, muted: isMuted),
+                text: isMuted ? "Muted" : "Unmuted",
+                kind: .volume
+            )
         case .missionControl:
             SyntheticEvents.missionControl()
             showStatus(displayName)
+            showTransientActivity(icon: Self.menuIcon(for: .missionControl, muted: isMuted), text: displayName, kind: .action)
         case .lockScreen:
             SyntheticEvents.lockScreen()
             showStatus(displayName)
+            showTransientActivity(icon: Self.menuIcon(for: .lockScreen, muted: isMuted), text: displayName, kind: .action)
         case .copy:
             SyntheticEvents.copy()
             showStatus(displayName)
+            showTransientActivity(icon: Self.menuIcon(for: .copy, muted: isMuted), text: displayName, kind: .action)
         case .paste:
             SyntheticEvents.paste()
             showStatus(displayName)
+            showTransientActivity(icon: Self.menuIcon(for: .paste, muted: isMuted), text: displayName, kind: .action)
         case .undo:
             SyntheticEvents.undo()
             showStatus(displayName)
+            showTransientActivity(icon: Self.menuIcon(for: .undo, muted: isMuted), text: displayName, kind: .action)
         case .spotlight:
             SyntheticEvents.spotlight()
             showStatus(displayName)
+            showTransientActivity(icon: Self.menuIcon(for: .spotlight, muted: isMuted), text: displayName, kind: .action)
         case .nextTrack:
             mediaLog.info("[c] actuator-called target=nextTrack source=topButton")
             SyntheticEvents.nextTrack()
             showStatus(displayName)
+            showTransientActivity(icon: Self.menuIcon(for: .nextTrack, muted: isMuted), text: "Next Track", kind: .media)
         case .previousTrack:
             mediaLog.info("[c] actuator-called target=previousTrack source=topButton")
             SyntheticEvents.previousTrack()
             showStatus(displayName)
+            showTransientActivity(icon: Self.menuIcon(for: .previousTrack, muted: isMuted), text: "Previous Track", kind: .media)
         }
+    }
+
+    // MARK: - Transient Menu Bar Icon & Activity Pill (3.0s, zero polling)
+
+    @discardableResult
+    private func showTransientActivity(icon: String, text: String, kind: ActivityKind) -> Int {
+        guard PadSettings.shared.isEnabled else { return transientActivitySeq }
+        transientActivitySeq &+= 1
+        transientClearTask?.cancel()
+        transientMenuIcon = icon
+        liveActivityIcon = icon
+        liveActivityText = text
+        liveActivityKind = kind
+        transientClearTask = Task { @MainActor [weak self] in
+            do {
+                try await Task.sleep(for: Self.transientIconDuration)
+            } catch {
+                return
+            }
+            guard !Task.isCancelled else { return }
+            self?.clearTransientActivity()
+        }
+        return transientActivitySeq
+    }
+
+    private func clearTransientActivity() {
+        transientClearTask?.cancel()
+        transientClearTask = nil
+        transientMenuIcon = nil
+        liveActivityIcon = nil
+        liveActivityText = nil
+        liveActivityKind = .action
+    }
+
+    static func volumeMenuIcon(level: Float?, increasing: Bool, muted: Bool) -> String {
+        if muted { return "speaker.slash.fill" }
+        if increasing {
+            return (level ?? 1.0) >= 0.66 ? "speaker.wave.3.fill" : "speaker.wave.2.fill"
+        }
+        return "speaker.wave.1.fill"
+    }
+
+    static func seekMenuIcon(signedSeconds: Int) -> String {
+        let mag = abs(signedSeconds)
+        if signedSeconds >= 0 {
+            switch mag {
+            case 5: return "goforward.5"
+            case 10: return "goforward.10"
+            case 15: return "goforward.15"
+            default: return "goforward.plus"
+            }
+        }
+        switch mag {
+        case 5: return "gobackward.5"
+        case 10: return "gobackward.10"
+        case 15: return "gobackward.15"
+        default: return "gobackward.minus"
+        }
+    }
+
+    static func menuIcon(for action: TopButtonAction, muted: Bool) -> String {
+        switch action {
+        case .notes: return "note.text"
+        case .screenshot: return "camera.viewfinder"
+        case .missionControl: return "rectangle.3.group"
+        case .lockScreen: return "lock.fill"
+        case .spotlight: return "magnifyingglass"
+        case .playPause: return "playpause.fill"
+        case .mute: return muted ? "speaker.slash.fill" : "speaker.wave.2.fill"
+        case .nextTrack: return "forward.end.fill"
+        case .previousTrack: return "backward.end.fill"
+        case .copy, .paste, .undo: return "sparkles"
+        }
+    }
+
+    private static func displayName(for displayID: CGDirectDisplayID) -> String? {
+        guard let name = NSScreen.screens.first(where: {
+            ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID) == displayID
+        })?.localizedName.trimmingCharacters(in: .whitespacesAndNewlines),
+              !name.isEmpty else {
+            return nil
+        }
+        return name
     }
 
     private func clearTransientMessages() {

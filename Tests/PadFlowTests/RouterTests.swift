@@ -90,8 +90,8 @@ final class RouterTests: XCTestCase {
         // Claim right slider with vertical drag >= 0.03.
         XCTAssertEqual(r.update([c(1, 0.98, 0.54)], now: 0.04, sinceKey: 1.0), [.claim(.right)])
         XCTAssertTrue(r.pointerClaimed)
-        // Accumulate a preview step before 2nd finger lands.
-        XCTAssertEqual(r.update([c(1, 0.98, 0.61)], now: 0.05, sinceKey: 1.0), [.sliderPreview(.right, deltaSteps: 1)])
+        // Emit immediate live step before 2nd finger lands.
+        XCTAssertEqual(r.update([c(1, 0.98, 0.61)], now: 0.05, sinceKey: 1.0), [.step(.right, 1)])
 
         // Second finger touches down on opposite side -> cancel immediately and release pointer.
         XCTAssertEqual(r.update([c(1, 0.98, 0.61), c(2, 0.10, 0.50)], now: 0.06, sinceKey: 1.0), [.cancel])
@@ -103,7 +103,7 @@ final class RouterTests: XCTestCase {
         XCTAssertEqual(r.phase, .passthrough)
         XCTAssertFalse(r.pointerClaimed)
 
-        // Empty frame returns to idle with zero sliderCommit.
+        // Empty frame returns to idle cleanly.
         XCTAssertEqual(r.update([], now: 0.12, sinceKey: 1.0), [])
         XCTAssertEqual(r.phase, .idle)
     }
@@ -159,8 +159,9 @@ final class RouterTests: XCTestCase {
             RawTouch(key: 1, x: 0.50, y: 0.25, state: 4, major: 26.0),
             RawTouch(key: 2, x: 0.02, y: 0.61, state: 4, major: 9.5)
         ])
-        XCTAssertEqual(r.update(frame3, now: 0.10, sinceKey: 1.0), [.sliderPreview(.left, deltaSteps: 1)])
-        XCTAssertEqual(r.update([], now: 0.15, sinceKey: 1.0), [.sliderCommit(.left)])
+        XCTAssertEqual(r.update(frame3, now: 0.10, sinceKey: 1.0), [.step(.left, 1)])
+        XCTAssertEqual(r.update([], now: 0.15, sinceKey: 1.0), [])
+        XCTAssertEqual(r.phase, .idle)
     }
 
     // MARK: - Typing Suppression
@@ -406,9 +407,9 @@ final class RouterTests: XCTestCase {
         XCTAssertEqual(r.phase, .idle)
     }
 
-    // MARK: - Left / Right Sliders (Commit-on-Lift & Veer-Cancel)
+    // MARK: - Left / Right Sliders (Live Immediate Steps, Exempt from Commit-on-Lift & Veer-Cancel)
 
-    func testLeftSliderPreviewsAllowsOvershootCorrectionAndCommitsOnLift() {
+    func testLeftSliderEmitsImmediateLiveStepsAndDoesNotWaitForLift() {
         var r = Router()
         XCTAssertEqual(r.update([c(1, 0.02, 0.40)], now: 0.0, sinceKey: 1.0), [])
         // Small vertical move below 0.03 does not claim.
@@ -417,85 +418,71 @@ final class RouterTests: XCTestCase {
         // Cross 0.03 with steep angle -> claim.
         XCTAssertEqual(r.update([c(1, 0.025, 0.44)], now: 0.04, sinceKey: 1.0), [.claim(.left)])
         XCTAssertTrue(r.pointerClaimed)
-        // Moving up and then down along same edge emits preview deltas (step = 0.06).
-        XCTAssertEqual(r.update([c(1, 0.025, 0.565)], now: 0.08, sinceKey: 1.0), [.sliderPreview(.left, deltaSteps: 2)])
-        XCTAssertEqual(r.update([c(1, 0.025, 0.495)], now: 0.12, sinceKey: 1.0), [.sliderPreview(.left, deltaSteps: -1)])
-        // Clean lift inside edge corridor commits once.
-        XCTAssertEqual(r.update([], now: 0.15, sinceKey: 1.0), [.sliderCommit(.left)])
+        // Moving up and then down emits immediate live .step deltas (step = 0.06).
+        XCTAssertEqual(r.update([c(1, 0.025, 0.565)], now: 0.08, sinceKey: 1.0), [.step(.left, 2)])
+        XCTAssertEqual(r.update([c(1, 0.025, 0.495)], now: 0.12, sinceKey: 1.0), [.step(.left, -1)])
+        // Lift emits no deferred commit intent.
+        XCTAssertEqual(r.update([], now: 0.15, sinceKey: 1.0), [])
         XCTAssertFalse(r.pointerClaimed)
+        XCTAssertEqual(r.phase, .idle)
     }
 
-    func testSliderClaimWithoutStepsDoesNotCommitOnLift() {
+    func testSliderClaimWithoutStepsEmitsNothingOnLift() {
         var r = Router()
         XCTAssertEqual(r.update([c(1, 0.02, 0.40)], now: 0.0, sinceKey: 1.0), [])
         XCTAssertEqual(r.update([c(1, 0.02, 0.44)], now: 0.03, sinceKey: 1.0), [.claim(.left)])
         XCTAssertEqual(r.update([], now: 0.08, sinceKey: 1.0), [])
+        XCTAssertEqual(r.phase, .idle)
     }
 
-    func testLeftAndRightSliderVeerOutOfCorridorCancelsWithZeroCommit() {
+    func testLeftAndRightSlidersDoNotVeerCancelAfterVerticalClaim() {
         var r = Router()
-        // Left edge: exceeds corridor x > side + 0.05 (0.12).
+        // Left edge: drift far right past side + 0.05 and abs(x - claimX) >= 0.05 after claiming -> stays claimed and keeps stepping.
         XCTAssertEqual(r.update([c(1, 0.06, 0.40)], now: 0.0, sinceKey: 1.0), [])
         XCTAssertEqual(r.update([c(1, 0.06, 0.44)], now: 0.03, sinceKey: 1.0), [.claim(.left)])
-        XCTAssertEqual(r.update([c(1, 0.06, 0.51)], now: 0.06, sinceKey: 1.0), [.sliderPreview(.left, deltaSteps: 1)])
-        XCTAssertEqual(r.update([c(1, 0.125, 0.51)], now: 0.09, sinceKey: 1.0), [.cancel])
-        XCTAssertEqual(r.phase, .cancelled)
-        XCTAssertFalse(r.pointerClaimed)
+        XCTAssertEqual(r.update([c(1, 0.06, 0.51)], now: 0.06, sinceKey: 1.0), [.step(.left, 1)])
+        XCTAssertEqual(r.update([c(1, 0.25, 0.58)], now: 0.09, sinceKey: 1.0), [.step(.left, 1)])
+        XCTAssertTrue(r.pointerClaimed)
         XCTAssertEqual(r.update([], now: 0.12, sinceKey: 1.0), [])
+        XCTAssertEqual(r.phase, .idle)
 
-        // Left edge: abs(x - claimX) >= 0.05 cancels even while x <= side + 0.05!
-        XCTAssertEqual(r.update([c(2, 0.01, 0.40)], now: 0.2, sinceKey: 1.0), [])
-        XCTAssertEqual(r.update([c(2, 0.01, 0.44)], now: 0.23, sinceKey: 1.0), [.claim(.left)])
-        XCTAssertEqual(r.update([c(2, 0.01, 0.51)], now: 0.26, sinceKey: 1.0), [.sliderPreview(.left, deltaSteps: 1)])
-        // x = 0.065 <= 0.12, but abs(0.065 - 0.01) = 0.055 >= 0.05 -> cancel!
-        XCTAssertEqual(r.update([c(2, 0.065, 0.51)], now: 0.29, sinceKey: 1.0), [.cancel])
-        XCTAssertEqual(r.phase, .cancelled)
+        // Right edge: drift far left past 1 - side - 0.05 and abs(x - claimX) >= 0.05 after claiming -> stays claimed and keeps stepping.
+        XCTAssertEqual(r.update([c(2, 0.94, 0.40)], now: 0.2, sinceKey: 1.0), [])
+        XCTAssertEqual(r.update([c(2, 0.94, 0.44)], now: 0.23, sinceKey: 1.0), [.claim(.right)])
+        XCTAssertEqual(r.update([c(2, 0.94, 0.51)], now: 0.26, sinceKey: 1.0), [.step(.right, 1)])
+        XCTAssertEqual(r.update([c(2, 0.70, 0.37)], now: 0.29, sinceKey: 1.0), [.step(.right, -2)])
+        XCTAssertTrue(r.pointerClaimed)
         XCTAssertEqual(r.update([], now: 0.32, sinceKey: 1.0), [])
-
-        // Right edge: exceeds corridor x < 1 - side - 0.05 (0.88).
-        XCTAssertEqual(r.update([c(3, 0.94, 0.40)], now: 0.4, sinceKey: 1.0), [])
-        XCTAssertEqual(r.update([c(3, 0.94, 0.44)], now: 0.43, sinceKey: 1.0), [.claim(.right)])
-        XCTAssertEqual(r.update([c(3, 0.94, 0.51)], now: 0.46, sinceKey: 1.0), [.sliderPreview(.right, deltaSteps: 1)])
-        XCTAssertEqual(r.update([c(3, 0.875, 0.51)], now: 0.49, sinceKey: 1.0), [.cancel])
-        XCTAssertEqual(r.phase, .cancelled)
-        XCTAssertEqual(r.update([], now: 0.52, sinceKey: 1.0), [])
-
-        // Right edge: abs(x - claimX) >= 0.05 cancels even while x >= 1 - side - 0.05!
-        XCTAssertEqual(r.update([c(4, 0.99, 0.40)], now: 0.6, sinceKey: 1.0), [])
-        XCTAssertEqual(r.update([c(4, 0.99, 0.44)], now: 0.63, sinceKey: 1.0), [.claim(.right)])
-        XCTAssertEqual(r.update([c(4, 0.99, 0.51)], now: 0.66, sinceKey: 1.0), [.sliderPreview(.right, deltaSteps: 1)])
-        XCTAssertEqual(r.update([c(4, 0.935, 0.51)], now: 0.69, sinceKey: 1.0), [.cancel])
-        XCTAssertEqual(r.phase, .cancelled)
-        XCTAssertEqual(r.update([], now: 0.72, sinceKey: 1.0), [])
+        XCTAssertEqual(r.phase, .idle)
     }
 
-    func testRightSliderCommitsOnCleanLift() {
+    func testRightSliderEmitsLiveStepsAndNothingOnLift() {
         var r = Router()
         XCTAssertEqual(r.update([c(1, 0.98, 0.50)], now: 0.0, sinceKey: 1.0), [])
         XCTAssertEqual(r.update([c(1, 0.98, 0.54)], now: 0.03, sinceKey: 1.0), [.claim(.right)])
-        XCTAssertEqual(r.update([c(1, 0.98, 0.47)], now: 0.06, sinceKey: 1.0), [.sliderPreview(.right, deltaSteps: -1)])
-        XCTAssertEqual(r.update([], now: 0.10, sinceKey: 1.0), [.sliderCommit(.right)])
+        XCTAssertEqual(r.update([c(1, 0.98, 0.47)], now: 0.06, sinceKey: 1.0), [.step(.right, -1)])
+        XCTAssertEqual(r.update([], now: 0.10, sinceKey: 1.0), [])
+        XCTAssertEqual(r.phase, .idle)
     }
 
-    func testRightSliderOvershootAndSameFrameVeerCancelEmitsNoPreview() {
+    func testRightSliderHorizontalDriftAndSameFrameVerticalMoveStillStep() {
         var r = Router()
-        // Overshoot correction (up then down inside corridor) commits on clean lift.
         XCTAssertEqual(r.update([c(1, 0.98, 0.40)], now: 0.0, sinceKey: 1.0), [])
         XCTAssertEqual(r.update([c(1, 0.98, 0.44)], now: 0.03, sinceKey: 1.0), [.claim(.right)])
-        XCTAssertEqual(r.update([c(1, 0.98, 0.565)], now: 0.06, sinceKey: 1.0), [.sliderPreview(.right, deltaSteps: 2)])
-        XCTAssertEqual(r.update([c(1, 0.98, 0.495)], now: 0.09, sinceKey: 1.0), [.sliderPreview(.right, deltaSteps: -1)])
-        // Veering inward while also moving >= 1 step vertically emits ONLY [.cancel] (no preview step).
-        XCTAssertEqual(r.update([c(1, 0.87, 0.65)], now: 0.12, sinceKey: 1.0), [.cancel])
-        XCTAssertEqual(r.phase, .cancelled)
-        XCTAssertFalse(r.pointerClaimed)
+        XCTAssertEqual(r.update([c(1, 0.98, 0.565)], now: 0.06, sinceKey: 1.0), [.step(.right, 2)])
+        XCTAssertEqual(r.update([c(1, 0.98, 0.495)], now: 0.09, sinceKey: 1.0), [.step(.right, -1)])
+        // Drifting inward across the trackpad while moving vertically continues emitting live steps (no cancel).
+        XCTAssertEqual(r.update([c(1, 0.80, 0.65)], now: 0.12, sinceKey: 1.0), [.step(.right, 2)])
+        XCTAssertTrue(r.pointerClaimed)
         XCTAssertEqual(r.update([], now: 0.15, sinceKey: 1.0), [])
+        XCTAssertEqual(r.phase, .idle)
     }
 
-    func testLeftSliderSecondFingerAfterPreviewStepsCancelsWithZeroCommit() {
+    func testLeftSliderSecondFingerAfterLiveStepsCancelsIntoPassthrough() {
         var r = Router()
         XCTAssertEqual(r.update([c(1, 0.02, 0.40)], now: 0.0, sinceKey: 1.0), [])
         XCTAssertEqual(r.update([c(1, 0.02, 0.44)], now: 0.03, sinceKey: 1.0), [.claim(.left)])
-        XCTAssertEqual(r.update([c(1, 0.02, 0.51)], now: 0.06, sinceKey: 1.0), [.sliderPreview(.left, deltaSteps: 1)])
+        XCTAssertEqual(r.update([c(1, 0.02, 0.51)], now: 0.06, sinceKey: 1.0), [.step(.left, 1)])
         XCTAssertEqual(r.update([c(1, 0.02, 0.51), c(2, 0.50, 0.50)], now: 0.08, sinceKey: 1.0), [.cancel])
         XCTAssertEqual(r.phase, .passthrough)
         XCTAssertFalse(r.pointerClaimed)
@@ -545,16 +532,23 @@ final class RouterTests: XCTestCase {
         XCTAssertFalse(r.pointerClaimed)
         XCTAssertEqual(r.update([], now: 0.05, sinceKey: 1.0), [])
 
-        // Right edge diagonal drag (abs(dy) <= 1.5 * abs(dx)) releases to macOS.
+        // Right edge horizontal drag releases to macOS.
         XCTAssertEqual(r.update([c(2, 0.98, 0.50)], now: 0.1, sinceKey: 1.0), [])
-        XCTAssertEqual(r.update([c(2, 0.95, 0.54)], now: 0.13, sinceKey: 1.0), [])
+        XCTAssertEqual(r.update([c(2, 0.945, 0.51)], now: 0.13, sinceKey: 1.0), [])
         XCTAssertEqual(r.phase, .ignored)
         XCTAssertFalse(r.pointerClaimed)
         XCTAssertEqual(r.update([], now: 0.15, sinceKey: 1.0), [])
 
+        // Right edge diagonal drag (abs(dy) <= 1.5 * abs(dx)) releases to macOS.
+        XCTAssertEqual(r.update([c(3, 0.98, 0.50)], now: 0.16, sinceKey: 1.0), [])
+        XCTAssertEqual(r.update([c(3, 0.95, 0.54)], now: 0.19, sinceKey: 1.0), [])
+        XCTAssertEqual(r.phase, .ignored)
+        XCTAssertFalse(r.pointerClaimed)
+        XCTAssertEqual(r.update([], now: 0.20, sinceKey: 1.0), [])
+
         // Bottom edge vertical drag releases to macOS.
-        XCTAssertEqual(r.update([c(3, 0.50, 0.05)], now: 0.2, sinceKey: 1.0), [])
-        XCTAssertEqual(r.update([c(3, 0.51, 0.085)], now: 0.23, sinceKey: 1.0), [])
+        XCTAssertEqual(r.update([c(4, 0.50, 0.05)], now: 0.21, sinceKey: 1.0), [])
+        XCTAssertEqual(r.update([c(4, 0.51, 0.085)], now: 0.24, sinceKey: 1.0), [])
         XCTAssertEqual(r.phase, .ignored)
         XCTAssertFalse(r.pointerClaimed)
         XCTAssertEqual(r.update([], now: 0.25, sinceKey: 1.0), [])
