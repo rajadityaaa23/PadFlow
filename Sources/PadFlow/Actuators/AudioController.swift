@@ -10,13 +10,22 @@ final class AudioController {
     private var defaultDeviceID: AudioDeviceID = kAudioObjectUnknown
     private var deviceListenerBlock: AudioObjectPropertyListenerBlock?
     private let listenerQueue = DispatchQueue(label: "local.padflow.audio-listener")
+    private var isRunning = false
 
     private init() {
         defaultDeviceID = Self.fetchDefaultOutputDevice()
-        installDefaultDeviceListener()
+    }
+
+    func start() {
+        isRunning = true
+        defaultDeviceID = Self.fetchDefaultOutputDevice()
+        if deviceListenerBlock == nil {
+            installDefaultDeviceListener()
+        }
     }
 
     func shutdown() {
+        isRunning = false
         guard let block = deviceListenerBlock else { return }
         var addr = AudioObjectPropertyAddress(
             mSelector: kAudioHardwarePropertyDefaultOutputDevice,
@@ -34,6 +43,11 @@ final class AudioController {
 
     func refreshDefaultDevice() {
         defaultDeviceID = Self.fetchDefaultOutputDevice()
+    }
+
+    fileprivate func refreshDefaultDeviceIfRunning() {
+        guard isRunning else { return }
+        refreshDefaultDevice()
     }
 
     /// Current output volume in 0.0...1.0, or nil if the active device exposes no scalar volume.
@@ -103,7 +117,7 @@ final class AudioController {
         )
         let block: AudioObjectPropertyListenerBlock = { _, _ in
             Task { @MainActor in
-                AudioController.shared.refreshDefaultDevice()
+                AudioController.shared.refreshDefaultDeviceIfRunning()
             }
         }
         let status = AudioObjectAddPropertyListenerBlock(

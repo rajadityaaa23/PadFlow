@@ -33,18 +33,33 @@ final class DisplayBrightness {
     private var fnSetBrightness: SetBrightnessFn?
     private let ddc = ExternalDDCWorker()
     private var reconfigRegistered = false
+    private var isRunning = false
 
     private init() {
         loadDisplayServices()
-        registerDisplayReconfig()
+    }
+
+    func start() {
+        isRunning = true
+        if !reconfigRegistered {
+            registerDisplayReconfig()
+        }
+        ddc.setRunning(true)
         ddc.refreshServices()
     }
 
-    func shutdown() {
+    func stop() {
+        isRunning = false
         if reconfigRegistered {
             CGDisplayRemoveReconfigurationCallback(displayReconfigCallback, nil)
             reconfigRegistered = false
         }
+        ddc.setRunning(false)
+        ddc.cancelPendingWrites()
+    }
+
+    func shutdown() {
+        stop()
         if let dsHandle {
             dlclose(dsHandle)
             self.dsHandle = nil
@@ -52,6 +67,12 @@ final class DisplayBrightness {
     }
 
     func refreshDisplays() {
+        guard isRunning else { return }
+        ddc.refreshServices()
+    }
+
+    fileprivate func refreshDisplaysIfRunning() {
+        guard isRunning else { return }
         ddc.refreshServices()
     }
 
@@ -140,7 +161,7 @@ private let displayReconfigCallback: CGDisplayReconfigurationCallBack = { _, fla
     ]
     guard !flags.intersection(interesting).isEmpty else { return }
     Task { @MainActor in
-        DisplayBrightness.shared.refreshDisplays()
+        DisplayBrightness.shared.refreshDisplaysIfRunning()
     }
 }
 
@@ -175,6 +196,7 @@ private final class ExternalDDCWorker: @unchecked Sendable {
     private var pendingWrites: [CGDirectDisplayID: Int] = [:]
     private var lastWriteTime: CFAbsoluteTime = 0
     private var writeScheduled = false
+    private var isRunning = false
 
     init() {
         loadSymbols()
@@ -214,10 +236,23 @@ private final class ExternalDDCWorker: @unchecked Sendable {
         lock.withLock { brightnessCache[displayID] }
     }
 
+    func setRunning(_ running: Bool) {
+        lock.withLock {
+            isRunning = running
+        }
+    }
+
     func refreshServices() {
         guard let fnAVCreate, fnAVWriteI2C != nil else { return }
         queue.async { [weak self] in
-            self?.scanAndMatch(fnAVCreate: fnAVCreate)
+            guard let self, self.lock.withLock({ self.isRunning }) else { return }
+            self.scanAndMatch(fnAVCreate: fnAVCreate)
+        }
+    }
+
+    func cancelPendingWrites() {
+        lock.withLock {
+            pendingWrites.removeAll()
         }
     }
 

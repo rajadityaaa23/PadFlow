@@ -103,15 +103,12 @@ struct TopButtonConfig: Codable, Identifiable, Equatable, Sendable {
 }
 
 /// Geometry constants for the lean 4-zone default layout.
+/// Corner precedence: top and bottom rows own the corners.
 enum PadZones {
-    static let edgeWidth: Float = 0.08
-    static let topRowHeight: Float = 0.16            // y >= 0.84
-    static let defaultBottomEdgeHeight: Float = 0.13 // y < 0.13 (easy reach away from bezel)
+    static let defaultSideEdgeWidth: Float = 0.07    // x <= 0.07 / x >= 0.93
+    static let defaultTopEdgeHeight: Float = 0.14    // y >= 0.86
+    static let defaultBottomEdgeHeight: Float = 0.13 // y <= 0.13
     static let topButtonCount = 5
-
-    static func isReserved(x: Float, y: Float, bottomEdgeHeight: Float = defaultBottomEdgeHeight) -> Bool {
-        y >= (1.0 - topRowHeight) || x < edgeWidth || x > (1.0 - edgeWidth) || y < bottomEdgeHeight
-    }
 }
 
 @MainActor
@@ -119,11 +116,26 @@ final class PadSettings: ObservableObject {
     static let shared = PadSettings()
 
     private enum Keys {
+        static let isEnabled = "isEnabled"
         static let hudMode = "hudMode"
         static let bottomEdgeMode = "bottomEdgeMode"
+        static let sideEdgeWidth = "sideEdgeWidth"
+        static let topEdgeHeight = "topEdgeHeight"
         static let bottomEdgeHeight = "bottomEdgeHeight"
         static let sliderSensitivity = "sliderSensitivity"
+        static let palmMajorAxisThreshold = "palmMajorAxisThreshold"
         static let topButtons = "topButtonsConfig"
+    }
+
+    var onEnabledChange: ((Bool) -> Void)?
+
+    @Published var isEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(isEnabled, forKey: Keys.isEnabled)
+            if isEnabled != oldValue {
+                onEnabledChange?(isEnabled)
+            }
+        }
     }
 
     @Published var hudMode: HUDMode {
@@ -131,7 +143,28 @@ final class PadSettings: ObservableObject {
     }
 
     @Published var bottomEdgeMode: BottomEdgeMode {
-        didSet { UserDefaults.standard.set(bottomEdgeMode.rawValue, forKey: Keys.bottomEdgeMode) }
+        didSet {
+            UserDefaults.standard.set(bottomEdgeMode.rawValue, forKey: Keys.bottomEdgeMode)
+            RouterOwner.shared.configure(bottomMode: bottomEdgeMode)
+        }
+    }
+
+    @Published var sideEdgeWidth: Float {
+        didSet {
+            let clamped = max(0.04, min(0.16, sideEdgeWidth))
+            if clamped != sideEdgeWidth { sideEdgeWidth = clamped; return }
+            UserDefaults.standard.set(clamped, forKey: Keys.sideEdgeWidth)
+            RouterOwner.shared.configure(side: clamped)
+        }
+    }
+
+    @Published var topEdgeHeight: Float {
+        didSet {
+            let clamped = max(0.08, min(0.24, topEdgeHeight))
+            if clamped != topEdgeHeight { topEdgeHeight = clamped; return }
+            UserDefaults.standard.set(clamped, forKey: Keys.topEdgeHeight)
+            RouterOwner.shared.configure(top: clamped)
+        }
     }
 
     @Published var bottomEdgeHeight: Float {
@@ -139,7 +172,7 @@ final class PadSettings: ObservableObject {
             let clamped = max(0.08, min(0.22, bottomEdgeHeight))
             if clamped != bottomEdgeHeight { bottomEdgeHeight = clamped; return }
             UserDefaults.standard.set(clamped, forKey: Keys.bottomEdgeHeight)
-            SessionStateMachine.shared.bottomEdgeHeight = clamped
+            RouterOwner.shared.configure(bottom: clamped)
         }
     }
 
@@ -148,6 +181,16 @@ final class PadSettings: ObservableObject {
             let clamped = max(0.5, min(2.5, sliderSensitivity))
             if clamped != sliderSensitivity { sliderSensitivity = clamped; return }
             UserDefaults.standard.set(clamped, forKey: Keys.sliderSensitivity)
+            RouterOwner.shared.configure(sliderSensitivity: clamped)
+        }
+    }
+
+    @Published var palmMajorAxisThreshold: Float {
+        didSet {
+            let clamped = max(1.0, min(60.0, palmMajorAxisThreshold))
+            if clamped != palmMajorAxisThreshold { palmMajorAxisThreshold = clamped; return }
+            UserDefaults.standard.set(clamped, forKey: Keys.palmMajorAxisThreshold)
+            RouterOwner.shared.configure(palmMajorAxisThreshold: clamped)
         }
     }
 
@@ -160,8 +203,28 @@ final class PadSettings: ObservableObject {
 
     private init() {
         let defaults = UserDefaults.standard
+        if defaults.object(forKey: Keys.isEnabled) != nil {
+            isEnabled = defaults.bool(forKey: Keys.isEnabled)
+        } else {
+            isEnabled = true
+        }
         hudMode = defaults.string(forKey: Keys.hudMode).flatMap(HUDMode.init(rawValue:)) ?? .full
         bottomEdgeMode = defaults.string(forKey: Keys.bottomEdgeMode).flatMap(BottomEdgeMode.init(rawValue:)) ?? .seekArrows
+
+        if defaults.object(forKey: Keys.sideEdgeWidth) != nil {
+            let w = defaults.float(forKey: Keys.sideEdgeWidth)
+            sideEdgeWidth = (0.04...0.16).contains(w) ? w : PadZones.defaultSideEdgeWidth
+        } else {
+            sideEdgeWidth = PadZones.defaultSideEdgeWidth
+        }
+
+        if defaults.object(forKey: Keys.topEdgeHeight) != nil {
+            let h = defaults.float(forKey: Keys.topEdgeHeight)
+            topEdgeHeight = (0.08...0.24).contains(h) ? h : PadZones.defaultTopEdgeHeight
+        } else {
+            topEdgeHeight = PadZones.defaultTopEdgeHeight
+        }
+
         if defaults.object(forKey: Keys.bottomEdgeHeight) != nil {
             let h = defaults.float(forKey: Keys.bottomEdgeHeight)
             bottomEdgeHeight = (0.08...0.22).contains(h) ? h : PadZones.defaultBottomEdgeHeight
@@ -176,6 +239,13 @@ final class PadSettings: ObservableObject {
             sliderSensitivity = 1.0
         }
 
+        if defaults.object(forKey: Keys.palmMajorAxisThreshold) != nil {
+            let p = defaults.float(forKey: Keys.palmMajorAxisThreshold)
+            palmMajorAxisThreshold = (1.0...60.0).contains(p) ? p : RouterOwner.defaultPalmMajorAxisThreshold
+        } else {
+            palmMajorAxisThreshold = RouterOwner.defaultPalmMajorAxisThreshold
+        }
+
         if let data = defaults.data(forKey: Keys.topButtons),
            let decoded = try? JSONDecoder().decode([TopButtonConfig].self, from: data),
            decoded.count == PadZones.topButtonCount {
@@ -185,7 +255,24 @@ final class PadSettings: ObservableObject {
         }
 
         launchAtLogin = SMAppService.mainApp.status == .enabled
-        SessionStateMachine.shared.bottomEdgeHeight = bottomEdgeHeight
+        syncToRouter()
+    }
+
+    func syncToRouter() {
+        RouterOwner.shared.configure(
+            side: sideEdgeWidth,
+            top: topEdgeHeight,
+            bottom: bottomEdgeHeight,
+            bottomMode: bottomEdgeMode,
+            sliderSensitivity: sliderSensitivity,
+            palmMajorAxisThreshold: palmMajorAxisThreshold
+        )
+    }
+
+    func resetEdgeSizes() {
+        sideEdgeWidth = PadZones.defaultSideEdgeWidth
+        topEdgeHeight = PadZones.defaultTopEdgeHeight
+        bottomEdgeHeight = PadZones.defaultBottomEdgeHeight
     }
 
     func resetTopButtons() {
@@ -231,7 +318,7 @@ final class PadSettings: ObservableObject {
 
     func refreshLaunchAtLoginStatus() {
         launchAtLogin = SMAppService.mainApp.status == .enabled
-        SessionStateMachine.shared.bottomEdgeHeight = bottomEdgeHeight
+        syncToRouter()
     }
 
     /// OS-version-aware System Settings pane label for Accessibility permission.

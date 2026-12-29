@@ -2,15 +2,36 @@ import AppKit
 import CoreGraphics
 import Darwin
 import os
+import PadFlowCore
 
 private let mediaLog = Logger(subsystem: "local.padflow", category: "MediaBar")
 
+private final class KeyPostClock: @unchecked Sendable {
+    private let lock = NSLock()
+    private var recentKeyDownPostTimes: [Double] = []
+
+    func record(at time: Double) {
+        lock.withLock {
+            recentKeyDownPostTimes.append(time)
+            recentKeyDownPostTimes.removeAll { time - $0 > 0.6 }
+        }
+    }
+
+    func recentPostAges(now: Double) -> [Double] {
+        lock.withLock {
+            recentKeyDownPostTimes.removeAll { now - $0 > 0.6 }
+            return recentKeyDownPostTimes.map { max(0, now - $0) }
+        }
+    }
+}
+
 /// Posts isolated synthetic keyboard/media events and launches system actions.
 /// - Uses `CGEventSource(stateID: .privateState)` + `.cgSessionEventTap` so physically
-///   held Right Command NEVER leaks into synthesized shortcuts or arrow keys.
+///   held modifiers NEVER leak into synthesized shortcuts or arrow keys.
 /// - Every posted CGEvent carries `userDataMarker` so EventTapInterceptor passes it untouched.
 enum SyntheticEvents {
     static let userDataMarker: Int64 = 0x5041_4446_4C4F_5701
+    private static let keyPostClock = KeyPostClock()
 
     // NX_KEYTYPE_* constants from IOKit/hidsystem/ev_keymap.h
     private static let nxSoundUp = 0
@@ -55,6 +76,18 @@ enum SyntheticEvents {
         event.getIntegerValueField(.eventSourceUserData) == userDataMarker
     }
 
+    /// Reads HID elapsed seconds since the last keyDown without adding keyDown to the event tap
+    /// and without letting PadFlow's own synthetic keyDown events suppress the next edge touch.
+    static func secondsSinceRealKeyDown(now: Double? = nil) -> Double {
+        let raw = CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: .keyDown)
+        let readTime = now ?? ProcessInfo.processInfo.systemUptime
+        let ages = keyPostClock.recentPostAges(now: readTime)
+        return TypingSuppression.effectiveSecondsSinceRealKeyDown(
+            rawSinceKey: raw,
+            recentSyntheticKeyAges: ages
+        )
+    }
+
     static func postKey(_ keyCode: CGKeyCode, flags: CGEventFlags = []) {
         guard let source = CGEventSource(stateID: .privateState),
               let down = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: true),
@@ -62,12 +95,15 @@ enum SyntheticEvents {
             mediaLog.error("[d] key-post-failed keyCode=0x\(String(keyCode, radix: 16), privacy: .public)")
             return
         }
-        // Explicitly set flags on an isolated private source so held Right Command cannot leak.
+        // Explicitly set flags on an isolated private source so no modifier leaks.
         down.flags = flags
         up.flags = flags
         down.setIntegerValueField(.eventSourceUserData, value: userDataMarker)
         up.setIntegerValueField(.eventSourceUserData, value: userDataMarker)
+        let tBefore = ProcessInfo.processInfo.systemUptime
         down.post(tap: .cgSessionEventTap)
+        let tAfter = ProcessInfo.processInfo.systemUptime
+        keyPostClock.record(at: 0.5 * (tBefore + tAfter))
         up.post(tap: .cgSessionEventTap)
         mediaLog.info("[d] key-posted keyCode=0x\(String(keyCode, radix: 16), privacy: .public) flags=0x\(String(flags.rawValue, radix: 16), privacy: .public) tap=cgSessionEventTap marker=0x\(String(Self.userDataMarker, radix: 16), privacy: .public)")
     }

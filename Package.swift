@@ -6,9 +6,22 @@ let package = Package(
     platforms: [.macOS(.v14)],
     targets: [
         .target(name: "CMultitouch"),
+        .target(
+            name: "PadFlowCore",
+            swiftSettings: [
+                .enableExperimentalFeature("StrictConcurrency")
+            ]
+        ),
         .executableTarget(
             name: "PadFlow",
-            dependencies: ["CMultitouch"],
+            dependencies: ["CMultitouch", "PadFlowCore"],
+            swiftSettings: [
+                .enableExperimentalFeature("StrictConcurrency")
+            ]
+        ),
+        .testTarget(
+            name: "PadFlowTests",
+            dependencies: ["PadFlowCore"],
             swiftSettings: [
                 .enableExperimentalFeature("StrictConcurrency")
             ]

@@ -6,7 +6,7 @@ private final class NonActivatingHUDPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
-/// Borderless, non-activating glass HUD panel shown only while Right Command is held.
+/// Borderless, non-activating glass HUD panel shown during active edge interactions.
 @MainActor
 final class FloatingHUDPanel {
     static let shared = FloatingHUDPanel()

@@ -7,18 +7,27 @@ final class EventTapInterceptor {
 
     private var tap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
-    private var monitor = ModifierMonitor()
-    private let machine = SessionStateMachine.shared
-    private var anchor: CGPoint?
+    private let owner = RouterOwner.shared
+    private var enabled = false
     private var didAlterCursor = false
-    private var swallowedButtons: Set<Int64> = []
+    private var swallowedLeftClick = false
 
-    /// Fails until Accessibility is granted.
+    /// Subscribes only to mouseMoved, leftMouseDown, leftMouseUp, and leftMouseDragged
+    /// (plus automatic tap-disabled recovery notifications). Never taps scrollWheel or gestures.
+    /// Fails until Device Control and Data Access / Accessibility is granted.
     func start() -> Bool {
-        if tap != nil { return true }
-        let types: [CGEventType] = [.flagsChanged, .mouseMoved, .scrollWheel,
-            .leftMouseDown, .leftMouseUp, .leftMouseDragged,
-            .rightMouseDown, .rightMouseUp, .rightMouseDragged]
+        guard PadSettings.shared.isEnabled else { return false }
+        enabled = true
+        if tap != nil {
+            if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
+            return true
+        }
+        let types: [CGEventType] = [
+            .mouseMoved,
+            .leftMouseDown,
+            .leftMouseUp,
+            .leftMouseDragged
+        ]
         let mask = types.reduce(CGEventMask(0)) { $0 | (1 << $1.rawValue) }
         let callback: CGEventTapCallBack = { _, type, event, refcon in
             guard let refcon else { return Unmanaged.passUnretained(event) }
@@ -28,9 +37,14 @@ final class EventTapInterceptor {
                 return me.handle(type, event) ? Unmanaged.passUnretained(event) : nil
             }
         }
-        guard let port = CGEvent.tapCreate(tap: .cghidEventTap, place: .headInsertEventTap,
-            options: .defaultTap, eventsOfInterest: mask, callback: callback,
-            userInfo: Unmanaged.passUnretained(self).toOpaque()) else { return false }
+        guard let port = CGEvent.tapCreate(
+            tap: .cghidEventTap,
+            place: .headInsertEventTap,
+            options: .defaultTap,
+            eventsOfInterest: mask,
+            callback: callback,
+            userInfo: Unmanaged.passUnretained(self).toOpaque()
+        ) else { return false }
         let source = CFMachPortCreateRunLoopSource(nil, port, 0)
         tap = port
         runLoopSource = source
@@ -42,45 +56,42 @@ final class EventTapInterceptor {
     }
 
     func recover() {
+        guard enabled, PadSettings.shared.isEnabled else { return }
         if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
-        if let down = monitor.resync() {
-            machine.setTrigger(down)
-            ZoneRouter.shared.setTrigger(down)
-            anchor = nil
-            if !down {
-                swallowedButtons.removeAll()
-                restoreCursorAssociation()
-            }
-        }
     }
 
-    /// Re-enables the tap and resets transient device state while preserving the held trigger.
+    /// Re-enables the tap and resets transient state after wake or trackpad hot-plug.
     func recoverAfterDeviceChange() {
+        guard enabled, PadSettings.shared.isEnabled else { return }
         if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
-        _ = monitor.resync()
-        let held = monitor.isDown
-        machine.reset(triggerHeld: held)
-        ZoneRouter.shared.setTrigger(held)
-        anchor = nil
-        if !held {
-            swallowedButtons.removeAll()
-            restoreCursorAssociation()
-        }
+        owner.reset()
+        swallowedLeftClick = false
+        restoreCursorAssociation()
     }
 
     func shutdown() {
-        restoreCursorAssociation()
-        swallowedButtons.removeAll()
-        anchor = nil
+        enabled = false
+        swallowedLeftClick = false
         if let tap {
             CGEvent.tapEnable(tap: tap, enable: false)
-            CFMachPortInvalidate(tap)
         }
         if let source = runLoopSource {
             CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
         }
+        if let tap {
+            CFMachPortInvalidate(tap)
+        }
         runLoopSource = nil
         tap = nil
+        didAlterCursor = false
+        CGAssociateMouseAndMouseCursorPosition(1)
+    }
+
+    func warpToAnchorIfClaimed() {
+        guard enabled, owner.pointerClaimed, let point = owner.currentAnchor else { return }
+        CGWarpMouseCursorPosition(point)
+        CGAssociateMouseAndMouseCursorPosition(1)
+        didAlterCursor = true
     }
 
     func restoreCursorAssociation() {
@@ -97,60 +108,53 @@ final class EventTapInterceptor {
             return true
         }
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            recover()
-            return true
-        }
-        if type == .flagsChanged {
-            let fine = event.flags.contains(.maskShift) && event.flags.contains(.maskAlternate)
-            ZoneRouter.shared.setFineControl(fine)
-            if let down = monitor.update(event) {
-                machine.setTrigger(down)
-                ZoneRouter.shared.setTrigger(down)
-                anchor = nil
-                if !down {
-                    swallowedButtons.removeAll()
-                    restoreCursorAssociation()
-                }
+            if enabled && PadSettings.shared.isEnabled {
+                recover()
             }
             return true
         }
-        let button = event.getIntegerValueField(.mouseEventButtonNumber)
-        // Always pair a swallowed mouse-down with its mouse-up.
-        if (type == .leftMouseUp || type == .rightMouseUp), swallowedButtons.remove(button) != nil { return false }
-        guard monitor.isDown else { return true }
-
-        let state = machine.snapshot.state
-        if state != .active {
-            anchor = nil
-            restoreCursorAssociation()
-        }
+        guard enabled else { return true }
 
         switch type {
-        case .mouseMoved, .scrollWheel:
-            if state == .active {
-                if type == .mouseMoved {
-                    // Phase 1.5 winner: Swallow + Warp + Reassociate.
-                    let point = anchor ?? event.location
-                    anchor = point
-                    CGWarpMouseCursorPosition(point)
-                    CGAssociateMouseAndMouseCursorPosition(1)
-                    didAlterCursor = true
-                }
+        case .mouseMoved:
+            if owner.pointerClaimed {
+                let point = owner.claimAnchor(fallback: event.location)
+                CGWarpMouseCursorPosition(point)
+                CGAssociateMouseAndMouseCursorPosition(1)
+                didAlterCursor = true
                 return false
             }
-        case .leftMouseDown, .rightMouseDown:
-            if !machine.allowsClick {
-                if type == .leftMouseDown {
-                    ZoneRouter.shared.handlePhysicalClick()
-                }
-                swallowedButtons.insert(button)
+            restoreCursorAssociation()
+            return true
+
+        case .leftMouseDragged:
+            if swallowedLeftClick { return false }
+            if owner.pointerClaimed {
+                let point = owner.claimAnchor(fallback: event.location)
+                CGWarpMouseCursorPosition(point)
+                CGAssociateMouseAndMouseCursorPosition(1)
+                didAlterCursor = true
                 return false
             }
-        case .leftMouseDragged, .rightMouseDragged:
-            if swallowedButtons.contains(button) { return false }
-        default: break
+            restoreCursorAssociation()
+            return true
+
+        case .leftMouseDown:
+            if owner.shouldSwallowLeftMouseDown() {
+                swallowedLeftClick = true
+                return false
+            }
+            return true
+
+        case .leftMouseUp:
+            if swallowedLeftClick {
+                swallowedLeftClick = false
+                return false
+            }
+            return true
+
+        default:
+            return true
         }
-        monitor.strip(event)
-        return true
     }
 }

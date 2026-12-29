@@ -24,7 +24,6 @@ final class HapticEngine {
 
     private init() {
         loadFramework()
-        rebuild()
     }
 
     func rebuild() {
@@ -38,6 +37,10 @@ final class HapticEngine {
                 _ = fnClose?(ref)
             }
         }
+    }
+
+    func stop() {
+        closeAll()
     }
 
     func shutdown() {
