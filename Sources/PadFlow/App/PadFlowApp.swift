@@ -1,7 +1,10 @@
 import AppKit
 import ApplicationServices
 import IOKit
+import os
 import SwiftUI
+
+private let mediaLog = Logger(subsystem: "local.padflow", category: "MediaBar")
 
 @main
 struct PadFlowApp: App {
@@ -136,6 +139,7 @@ struct PopoverView: View {
     // Memory-only calibration values (majorAxis scalars only, never coordinates).
     @State private var recordedFingertip: Float?
     @State private var recordedPalm: Float?
+    @State private var mediaTestStatus: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -203,6 +207,28 @@ struct PopoverView: View {
                         .frame(width: 84, alignment: .leading)
                     Slider(value: $settings.bottomEdgeHeight, in: 0.08...0.22, step: 0.01)
                 }
+            }
+
+            Divider()
+
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Media Bar Diagnostics (Temp)")
+                    .font(.caption.bold())
+                HStack(spacing: 6) {
+                    Button("Test Previous") {
+                        scheduleMediaTest(label: "Previous") { SyntheticEvents.previousTrack() }
+                    }
+                    Button("Test Next") {
+                        scheduleMediaTest(label: "Next") { SyntheticEvents.nextTrack() }
+                    }
+                    Button("Test +5s") {
+                        scheduleMediaTest(label: "+5s (Right Arrow)") { SyntheticEvents.seekRight() }
+                    }
+                }
+                .font(.caption)
+                Text(mediaTestStatus ?? "Arms 3s timer — click a media player after clicking.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
             }
 
             Divider()
@@ -334,6 +360,17 @@ struct PopoverView: View {
         .frame(width: 344, alignment: .leading)
         .onAppear {
             settings.refreshLaunchAtLoginStatus()
+        }
+    }
+
+    private func scheduleMediaTest(label: String, action: @escaping @MainActor @Sendable () -> Void) {
+        mediaTestStatus = "Waiting 3s for \(label)…"
+        mediaLog.info("[c] popover-test-armed target=\(label, privacy: .public) delaySeconds=3")
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(3))
+            mediaLog.info("[c] actuator-called target=\(label, privacy: .public) source=popoverTestButton")
+            action()
+            mediaTestStatus = "Fired \(label)"
         }
     }
 }

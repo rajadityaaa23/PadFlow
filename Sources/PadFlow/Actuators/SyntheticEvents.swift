@@ -1,6 +1,9 @@
 import AppKit
 import CoreGraphics
 import Darwin
+import os
+
+private let mediaLog = Logger(subsystem: "local.padflow", category: "MediaBar")
 
 /// Posts isolated synthetic keyboard/media events and launches system actions.
 /// - Uses `CGEventSource(stateID: .privateState)` + `.cgSessionEventTap` so physically
@@ -56,6 +59,7 @@ enum SyntheticEvents {
         guard let source = CGEventSource(stateID: .privateState),
               let down = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: true),
               let up = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: false) else {
+            mediaLog.error("[d] key-post-failed keyCode=0x\(String(keyCode, radix: 16), privacy: .public)")
             return
         }
         // Explicitly set flags on an isolated private source so held Right Command cannot leak.
@@ -65,6 +69,7 @@ enum SyntheticEvents {
         up.setIntegerValueField(.eventSourceUserData, value: userDataMarker)
         down.post(tap: .cgSessionEventTap)
         up.post(tap: .cgSessionEventTap)
+        mediaLog.info("[d] key-posted keyCode=0x\(String(keyCode, radix: 16), privacy: .public) flags=0x\(String(flags.rawValue, radix: 16), privacy: .public) tap=cgSessionEventTap marker=0x\(String(Self.userDataMarker, radix: 16), privacy: .public)")
     }
 
     private static func postMediaKey(_ key: Int) {
@@ -82,11 +87,13 @@ enum SyntheticEvents {
                 data1: data1,
                 data2: -1
             ), let cgEvent = nsEvent.cgEvent else {
+                mediaLog.error("[d] media-key-failed nxKey=\(key) isDown=\(isDown)")
                 continue
             }
             cgEvent.flags = []
             cgEvent.setIntegerValueField(.eventSourceUserData, value: userDataMarker)
             cgEvent.post(tap: .cgSessionEventTap)
+            mediaLog.info("[d] media-key-posted nxKey=\(key) phase=\(isDown ? "down" : "up", privacy: .public) subtype=8 data1=0x\(String(data1, radix: 16), privacy: .public) cgFlags=0x\(String(cgEvent.flags.rawValue, radix: 16), privacy: .public) tap=cgSessionEventTap")
         }
     }
 

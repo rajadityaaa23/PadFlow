@@ -1,5 +1,8 @@
 import Combine
 import Foundation
+import os
+
+private let mediaLog = Logger(subsystem: "local.padflow", category: "MediaBar")
 
 enum ActiveZone: Equatable, Sendable {
     case none
@@ -64,6 +67,7 @@ final class ZoneRouter: ObservableObject {
     private var skipFiredThisTouch = false
     private var bottomDraggedThisTouch = false
     private var bottomTapFiredThisTouch = false
+    private var loggedCenterSlidIntoBottom = false
 
     private var flashClearWorkItem: DispatchWorkItem?
     private var bottomClearWorkItem: DispatchWorkItem?
@@ -152,7 +156,8 @@ final class ZoneRouter: ObservableObject {
             return true
         case .bottomMedia:
             guard !bottomDraggedThisTouch, !skipFiredThisTouch, !bottomTapFiredThisTouch else { return false }
-            fireBottomTap(atX: startX)
+            mediaLog.info("[b] bottom-classified gesture=physical-click mode=\(PadSettings.shared.bottomEdgeMode.rawValue, privacy: .public) side=\(self.startX >= 0.5 ? "right" : "left", privacy: .public)")
+            fireBottomTap(atX: startX, source: "bottomClick")
             return true
         default:
             return false
@@ -213,6 +218,7 @@ final class ZoneRouter: ObservableObject {
         skipFiredThisTouch = false
         bottomDraggedThisTouch = false
         bottomTapFiredThisTouch = false
+        loggedCenterSlidIntoBottom = false
         cancelledButton = false
         statusMessage = nil
 
@@ -230,11 +236,15 @@ final class ZoneRouter: ObservableObject {
             bottomHoverSide = 0
             lastAxisPos = y
             refreshLevels()
+            if y < PadSettings.shared.bottomEdgeHeight {
+                mediaLog.info("[a] bottom-corner-precedence capturedBy=\(zone == .leftBrightness ? "leftBrightness" : "rightVolume", privacy: .public)")
+            }
         case .bottomMedia:
             initialButtonIndex = nil
             hoveredButtonIndex = nil
             bottomHoverSide = x < 0.5 ? -1 : 1
             lastAxisPos = x
+            mediaLog.info("[a] bottom-zone-enter mode=\(PadSettings.shared.bottomEdgeMode.rawValue, privacy: .public) side=\(x < 0.5 ? "left" : "right", privacy: .public)")
         case .center, .none:
             initialButtonIndex = nil
             hoveredButtonIndex = nil
@@ -324,10 +334,13 @@ final class ZoneRouter: ObservableObject {
                     bottomDraggedThisTouch = true
                     let forward = accumulated > 0
                     accumulated -= (forward ? 1.0 : -1.0) * travel
+                    mediaLog.info("[b] bottom-classified gesture=drag mode=seekArrows dir=\(forward ? "right" : "left", privacy: .public)")
                     if forward {
+                        mediaLog.info("[c] actuator-called target=seekRight source=bottomDrag")
                         SyntheticEvents.seekRight()
                         pulseBottom(text: "Seek +", direction: 1)
                     } else {
+                        mediaLog.info("[c] actuator-called target=seekLeft source=bottomDrag")
                         SyntheticEvents.seekLeft()
                         pulseBottom(text: "Seek −", direction: -1)
                     }
@@ -340,10 +353,13 @@ final class ZoneRouter: ObservableObject {
                 if abs(dx) >= Self.skipSwipeThreshold {
                     bottomDraggedThisTouch = true
                     skipFiredThisTouch = true
+                    mediaLog.info("[b] bottom-classified gesture=swipe mode=skipTrack dir=\(dx > 0 ? "right" : "left", privacy: .public)")
                     if dx > 0 {
+                        mediaLog.info("[c] actuator-called target=nextTrack source=bottomSwipe")
                         SyntheticEvents.nextTrack()
                         pulseBottom(text: "Next", direction: 1)
                     } else {
+                        mediaLog.info("[c] actuator-called target=previousTrack source=bottomSwipe")
                         SyntheticEvents.previousTrack()
                         pulseBottom(text: "Prev", direction: -1)
                     }
@@ -351,7 +367,13 @@ final class ZoneRouter: ObservableObject {
                 }
             }
 
-        case .center, .none:
+        case .center:
+            if !loggedCenterSlidIntoBottom && y < PadSettings.shared.bottomEdgeHeight {
+                loggedCenterSlidIntoBottom = true
+                mediaLog.info("[a] edge-start-lock-drop startedIn=center slidInto=bottomMedia side=\(x < 0.5 ? "left" : "right", privacy: .public)")
+            }
+
+        case .none:
             break
         }
     }
@@ -364,7 +386,10 @@ final class ZoneRouter: ObservableObject {
             }
         case .bottomMedia:
             if !bottomDraggedThisTouch, !skipFiredThisTouch, !bottomTapFiredThisTouch {
-                fireBottomTap(atX: startX)
+                mediaLog.info("[b] bottom-classified gesture=tap-on-lift mode=\(PadSettings.shared.bottomEdgeMode.rawValue, privacy: .public) side=\(self.startX >= 0.5 ? "right" : "left", privacy: .public)")
+                fireBottomTap(atX: startX, source: "bottomTap")
+            } else {
+                mediaLog.debug("[b] bottom-lift-noop dragged=\(self.bottomDraggedThisTouch) skipFired=\(self.skipFiredThisTouch) tapFired=\(self.bottomTapFiredThisTouch)")
             }
         default:
             break
@@ -373,6 +398,9 @@ final class ZoneRouter: ObservableObject {
     }
 
     private func clearActiveTouch() {
+        if activeZone == .bottomMedia && !bottomDraggedThisTouch && !skipFiredThisTouch && !bottomTapFiredThisTouch {
+            mediaLog.info("[b] bottom-cancelled-before-fire mode=\(PadSettings.shared.bottomEdgeMode.rawValue, privacy: .public) passthrough=\(self.isPassthrough) triggerDown=\(self.isTriggerDown)")
+        }
         activeZone = .none
         hoveredButtonIndex = nil
         initialButtonIndex = nil
@@ -382,6 +410,7 @@ final class ZoneRouter: ObservableObject {
         skipFiredThisTouch = false
         bottomDraggedThisTouch = false
         bottomTapFiredThisTouch = false
+        loggedCenterSlidIntoBottom = false
         pastDeadzone = false
         accumulated = 0
         activeTouchID = -1
@@ -389,23 +418,27 @@ final class ZoneRouter: ObservableObject {
 
     // MARK: - Actions
 
-    private func fireBottomTap(atX x: Float) {
+    private func fireBottomTap(atX x: Float, source: String) {
         bottomTapFiredThisTouch = true
         let forward = x >= 0.5
         switch PadSettings.shared.bottomEdgeMode {
         case .seekArrows:
             if forward {
+                mediaLog.info("[c] actuator-called target=seekRight source=\(source, privacy: .public)")
                 SyntheticEvents.seekRight()
                 pulseBottom(text: "Seek +", direction: 1)
             } else {
+                mediaLog.info("[c] actuator-called target=seekLeft source=\(source, privacy: .public)")
                 SyntheticEvents.seekLeft()
                 pulseBottom(text: "Seek −", direction: -1)
             }
         case .skipTrack:
             if forward {
+                mediaLog.info("[c] actuator-called target=nextTrack source=\(source, privacy: .public)")
                 SyntheticEvents.nextTrack()
                 pulseBottom(text: "Next", direction: 1)
             } else {
+                mediaLog.info("[c] actuator-called target=previousTrack source=\(source, privacy: .public)")
                 SyntheticEvents.previousTrack()
                 pulseBottom(text: "Prev", direction: -1)
             }
@@ -434,6 +467,7 @@ final class ZoneRouter: ObservableObject {
             SyntheticEvents.showDesktop()
             showStatus(displayName)
         case .playPause:
+            mediaLog.info("[c] actuator-called target=playPause source=topButton")
             SyntheticEvents.playPause()
             showStatus(displayName)
         case .mute:
@@ -463,9 +497,11 @@ final class ZoneRouter: ObservableObject {
             SyntheticEvents.spotlight()
             showStatus(displayName)
         case .nextTrack:
+            mediaLog.info("[c] actuator-called target=nextTrack source=topButton")
             SyntheticEvents.nextTrack()
             showStatus(displayName)
         case .previousTrack:
+            mediaLog.info("[c] actuator-called target=previousTrack source=topButton")
             SyntheticEvents.previousTrack()
             showStatus(displayName)
         }

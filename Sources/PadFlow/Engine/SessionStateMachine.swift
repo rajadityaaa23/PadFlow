@@ -1,4 +1,7 @@
 import Foundation
+import os
+
+private let mediaLog = Logger(subsystem: "local.padflow", category: "MediaBar")
 
 enum SessionState: String, Sendable { case idle = "IDLE", armed = "ARMED", active = "ACTIVE", passthrough = "PASSTHROUGH" }
 
@@ -34,6 +37,8 @@ final class SessionStateMachine: @unchecked Sendable {
     private var _tapDeadzone: Float
     private var _palmMajorAxisThreshold: Float
     private var _bottomEdgeHeight: Float = PadZones.defaultBottomEdgeHeight
+    private var loggedBottomDrops: [UInt64: [Int32: String]] = [:]
+    private var startInBottom = false
 
     private init() {
         let defaults = UserDefaults.standard
@@ -64,11 +69,13 @@ final class SessionStateMachine: @unchecked Sendable {
         get { lock.withLock { _palmMajorAxisThreshold } }
         set {
             let clamped = max(1.0, min(60.0, newValue))
+            var diagLogs: [String] = []
             lock.withLock {
                 _palmMajorAxisThreshold = clamped
                 snap.fingers = snap.touches.filter { $0.majorAxis <= clamped }.count
-                if snap.state != .idle { evaluate() }
+                if snap.state != .idle { evaluate(diagLogs: &diagLogs) }
             }
+            emitDiagLogs(diagLogs)
             UserDefaults.standard.set(clamped, forKey: Self.palmMajorAxisThresholdKey)
         }
     }
@@ -92,14 +99,22 @@ final class SessionStateMachine: @unchecked Sendable {
     }
 
     func setTrigger(_ down: Bool) {
+        var diagLogs: [String] = []
         let shouldCancel = lock.withLock { () -> Bool in
             triggerDown = down
             snap.state = down ? .armed : .idle
+            if !down && startInBottom {
+                startInBottom = false
+                diagLogs.append("[a-sm] touch-terminated reason=triggerReleased")
+            } else if down {
+                startInBottom = false
+            }
             start = nil; dragged = false; reserved = false
             reservedLift = -.infinity
-            if down { evaluate() }
+            if down { evaluate(diagLogs: &diagLogs) }
             return !down
         }
+        emitDiagLogs(diagLogs)
         if shouldCancel {
             emit(TouchControlEvent(kind: .cancelled))
         }
@@ -108,10 +123,20 @@ final class SessionStateMachine: @unchecked Sendable {
     func handle(_ frame: TouchFrame) {
         var events: [TouchControlEvent] = []
         var enteredPassthrough: Bool?
+        var diagLogs: [String] = []
 
         lock.withLock {
             let active = frame.touches.filter(\.isTouching)
             perDevice[frame.deviceID] = active
+            let activeIDs = Set(active.map(\.id))
+            if var devDrops = loggedBottomDrops[frame.deviceID] {
+                devDrops = devDrops.filter { activeIDs.contains($0.key) }
+                if devDrops.isEmpty {
+                    loggedBottomDrops.removeValue(forKey: frame.deviceID)
+                } else {
+                    loggedBottomDrops[frame.deviceID] = devDrops
+                }
+            }
             let all = perDevice.values.flatMap { $0 }
             snap.touches = all
             snap.fingers = all.filter { $0.majorAxis <= _palmMajorAxisThreshold }.count
@@ -122,7 +147,7 @@ final class SessionStateMachine: @unchecked Sendable {
             }
             if snap.state != .idle {
                 let prevState = snap.state
-                let result = evaluate()
+                let result = evaluate(diagLogs: &diagLogs)
                 events = result.events
                 if prevState != .passthrough && snap.state == .passthrough {
                     enteredPassthrough = true
@@ -130,8 +155,26 @@ final class SessionStateMachine: @unchecked Sendable {
                     enteredPassthrough = false
                 }
             }
+            for t in active where t.y < _bottomEdgeHeight {
+                let dropReason: String?
+                if snap.state == .idle {
+                    dropReason = "idleTriggerUp"
+                } else if snap.state == .passthrough {
+                    dropReason = "passthrough"
+                } else if t.majorAxis > _palmMajorAxisThreshold {
+                    dropReason = "palmThreshold"
+                } else {
+                    dropReason = nil
+                }
+                if let dropReason, loggedBottomDrops[frame.deviceID]?[t.id] != dropReason {
+                    loggedBottomDrops[frame.deviceID, default: [:]][t.id] = dropReason
+                    let region = Self.bottomRegion(for: t.x)
+                    diagLogs.append("[a-sm] touch-dropped region=\(region) reason=\(dropReason)")
+                }
+            }
         }
 
+        emitDiagLogs(diagLogs)
         if let pt = enteredPassthrough {
             Task { @MainActor in
                 ZoneRouter.shared.setPassthrough(pt)
@@ -145,8 +188,14 @@ final class SessionStateMachine: @unchecked Sendable {
     /// Resets transient device/touch state while preserving the held trigger state
     /// (unless an explicit resynced trigger value is provided).
     func reset(triggerHeld: Bool? = nil) {
+        var diagLogs: [String] = []
         lock.withLock {
             if let triggerHeld { triggerDown = triggerHeld }
+            if startInBottom {
+                startInBottom = false
+                diagLogs.append("[a-sm] touch-terminated reason=deviceReset")
+            }
+            loggedBottomDrops = [:]
             perDevice = [:]
             snap.state = triggerDown ? .armed : .idle
             snap.touches = []
@@ -156,6 +205,7 @@ final class SessionStateMachine: @unchecked Sendable {
             reserved = false
             reservedLift = -.infinity
         }
+        emitDiagLogs(diagLogs)
         emit(TouchControlEvent(kind: .cancelled))
     }
 
@@ -172,16 +222,24 @@ final class SessionStateMachine: @unchecked Sendable {
     }
 
     @discardableResult
-    private func evaluate() -> (events: [TouchControlEvent], Void) {
+    private func evaluate(diagLogs: inout [String]) -> (events: [TouchControlEvent], Void) {
         if snap.fingers >= 2 {
             let wasActive = snap.state == .active
             snap.state = .passthrough
             start = nil
+            if wasActive && startInBottom {
+                startInBottom = false
+                diagLogs.append("[a-sm] touch-terminated reason=passthrough")
+            }
             return (wasActive ? [TouchControlEvent(kind: .cancelled)] : [], ())
         }
         if snap.fingers == 0 {
             let wasActive = snap.state == .active
             if wasActive, reserved { reservedLift = CFAbsoluteTimeGetCurrent() }
+            if wasActive && startInBottom {
+                startInBottom = false
+                diagLogs.append("[a-sm] touch-terminated reason=ended")
+            }
             // Stay in PASSTHROUGH until every contact has lifted.
             snap.state = .armed; start = nil; dragged = false; reserved = false
             return (wasActive ? [TouchControlEvent(kind: .ended)] : [], ())
@@ -194,15 +252,36 @@ final class SessionStateMachine: @unchecked Sendable {
                 if hypot(t.x - s.x, t.y - s.y) >= _tapDeadzone { dragged = true }
                 out.append(TouchControlEvent(kind: .moved(deviceID: device, id: t.id, x: t.x, y: t.y)))
             } else {
+                if startInBottom {
+                    startInBottom = false
+                    diagLogs.append("[a-sm] touch-terminated reason=replaced")
+                }
                 start = (t.x, t.y, device, t.id)
                 dragged = false
                 reserved = PadZones.isReserved(x: t.x, y: t.y, bottomEdgeHeight: _bottomEdgeHeight)
                 snap.state = .active
+                if t.y < _bottomEdgeHeight {
+                    startInBottom = true
+                    let region = Self.bottomRegion(for: t.x)
+                    diagLogs.append("[a-sm] touch-began region=\(region) state=ACTIVE")
+                }
                 out.append(TouchControlEvent(kind: .began(deviceID: device, id: t.id, x: t.x, y: t.y)))
             }
             break
         }
         return (out, ())
+    }
+
+    private static func bottomRegion(for x: Float) -> String {
+        if x < PadZones.edgeWidth { return "bottomLeftCorner" }
+        if x > (1.0 - PadZones.edgeWidth) { return "bottomRightCorner" }
+        return "bottomCenter"
+    }
+
+    private func emitDiagLogs(_ messages: [String]) {
+        for message in messages {
+            mediaLog.info("\(message, privacy: .public)")
+        }
     }
 
     private func emit(_ event: TouchControlEvent) {
