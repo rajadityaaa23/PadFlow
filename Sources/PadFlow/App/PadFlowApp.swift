@@ -3,6 +3,52 @@ import ApplicationServices
 import IOKit
 import SwiftUI
 
+@MainActor
+private enum PadFlowAssets {
+    static let menuBarTemplate: NSImage? = loadMenuBarTemplate()
+    static let logoImage: NSImage? = loadImage(named: "PadFlowLogo", ext: "png")
+
+    private static func resourceURL(named name: String, ext: String) -> URL? {
+        if let bundleURL = Bundle.main.url(forResource: name, withExtension: ext) {
+            return bundleURL
+        }
+
+        let fm = FileManager.default
+        let fileName = "\(name).\(ext)"
+        var candidates: [URL] = []
+
+        // Search relative to Bundle.main.bundleURL (covers .app bundle and `swift run` under .build/*).
+        var dir = Bundle.main.bundleURL.standardizedFileURL
+        for _ in 0..<5 {
+            candidates.append(dir.appendingPathComponent("Assets/\(fileName)"))
+            candidates.append(dir.appendingPathComponent("Contents/Resources/\(fileName)"))
+            let parent = dir.deletingLastPathComponent()
+            if parent.path == dir.path { break }
+            dir = parent
+        }
+
+        // Search relative to current working directory for local `swift run`.
+        let cwd = URL(fileURLWithPath: fm.currentDirectoryPath, isDirectory: true)
+        candidates.append(cwd.appendingPathComponent("Assets/\(fileName)"))
+
+        return candidates.first { fm.fileExists(atPath: $0.path) }
+    }
+
+    private static func loadImage(named name: String, ext: String) -> NSImage? {
+        guard let url = resourceURL(named: name, ext: ext) else { return nil }
+        return NSImage(contentsOf: url)
+    }
+
+    private static func loadMenuBarTemplate() -> NSImage? {
+        guard let image = loadImage(named: "MenuBarIconTemplate", ext: "pdf") else {
+            return nil
+        }
+        image.isTemplate = true
+        image.size = NSSize(width: 18, height: 18)
+        return image
+    }
+}
+
 @main
 struct PadFlowApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
@@ -21,18 +67,39 @@ private struct MenuBarIconLabel: View {
     @ObservedObject var settings: PadSettings
     @ObservedObject var router: ZoneRouter
 
-    private var activeSymbol: String {
-        if !settings.isEnabled { return "hand.raised.slash" }
-        return router.transientMenuIcon ?? "rectangle.and.hand.point.up.left.fill"
+    private var transientSymbol: String? {
+        guard settings.isEnabled else { return nil }
+        return router.transientMenuIcon
+    }
+
+    private var fallbackSymbol: String {
+        settings.isEnabled ? "rectangle.and.hand.point.up.left.fill" : "hand.raised.slash"
     }
 
     var body: some View {
-        Image(systemName: activeSymbol)
-            .symbolRenderingMode(.monochrome)
-            .contentTransition(.symbolEffect(.replace))
-            .animation(.easeInOut(duration: 0.16), value: activeSymbol)
-            .opacity(settings.isEnabled ? 1.0 : 0.6)
-            .accessibilityLabel(settings.isEnabled ? "PadFlow On" : "PadFlow Off")
+        Group {
+            if let symbol = transientSymbol {
+                Image(systemName: symbol)
+                    .symbolRenderingMode(.monochrome)
+                    .contentTransition(.symbolEffect(.replace))
+            } else if let template = PadFlowAssets.menuBarTemplate {
+                Image(nsImage: template)
+                    .renderingMode(.template)
+                    .resizable()
+                    .interpolation(.high)
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: 18, height: 18)
+                    .opacity(settings.isEnabled ? 1.0 : 0.42)
+            } else {
+                Image(systemName: fallbackSymbol)
+                    .symbolRenderingMode(.monochrome)
+                    .contentTransition(.symbolEffect(.replace))
+                    .opacity(settings.isEnabled ? 1.0 : 0.42)
+            }
+        }
+        .animation(.easeInOut(duration: 0.16), value: transientSymbol)
+        .animation(.easeInOut(duration: 0.16), value: settings.isEnabled)
+        .accessibilityLabel(settings.isEnabled ? "PadFlow On" : "PadFlow Off")
     }
 }
 
@@ -250,6 +317,22 @@ struct PopoverView: View {
     }
 
     var body: some View {
+        Group {
+            if #available(macOS 26.0, *) {
+                GlassEffectContainer(spacing: 10) {
+                    popoverContent
+                }
+                .containerBackground(.clear, for: .window)
+            } else {
+                popoverContent
+                    .background(PopoverVisualEffectBackground())
+            }
+        }
+        .animation(.spring(response: 0.28, dampingFraction: 0.86), value: settings.isEnabled)
+        .animation(.spring(response: 0.28, dampingFraction: 0.86), value: isTrusted)
+    }
+
+    private var popoverContent: some View {
         VStack(alignment: .leading, spacing: 10) {
             headerCard
             liveControlCard
@@ -259,7 +342,6 @@ struct PopoverView: View {
         }
         .padding(12)
         .frame(width: 332, alignment: .leading)
-        .background(Color(nsColor: .windowBackgroundColor))
         .background(
             WindowVisibilityObserver(
                 onBecomeKey: { refreshStatus() },
@@ -288,14 +370,7 @@ struct PopoverView: View {
         CardContainer {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 10) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 9, style: .continuous)
-                            .fill(statusInfo.color.opacity(0.16))
-                            .frame(width: 32, height: 32)
-                        Image(systemName: settings.isEnabled ? "rectangle.and.hand.point.up.left.fill" : "hand.raised.slash")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(statusInfo.color)
-                    }
+                    headerLogoBadge
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text("PadFlow")
@@ -305,7 +380,7 @@ struct PopoverView: View {
                                 Circle()
                                     .fill(statusInfo.color)
                                     .frame(width: 6.5, height: 6.5)
-                                    .shadow(color: statusInfo.color.opacity(settings.isEnabled ? 0.75 : 0.0), radius: 3)
+                                    .shadow(color: statusInfo.color.opacity(settings.isEnabled ? 0.85 : 0.0), radius: 3.5)
                                 Text(statusInfo.text)
                                     .font(.system(size: 11, weight: .medium))
                                     .foregroundStyle(.secondary)
@@ -343,13 +418,56 @@ struct PopoverView: View {
                     .padding(.vertical, 6)
                     .background(
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(Color.orange.opacity(0.12))
+                            .fill(Color.orange.opacity(0.14))
                     )
                     .overlay(
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .strokeBorder(Color.orange.opacity(0.28), lineWidth: 0.75)
+                            .strokeBorder(Color.orange.opacity(0.32), lineWidth: 0.75)
                     )
                 }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var headerLogoBadge: some View {
+        let logoShape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+        if let logo = PadFlowAssets.logoImage {
+            Image(nsImage: logo)
+                .resizable()
+                .interpolation(.high)
+                .aspectRatio(contentMode: .fill)
+                .frame(width: 34, height: 34)
+                .clipShape(logoShape)
+                .overlay(
+                    logoShape
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [Color.white.opacity(0.35), Color.white.opacity(0.06)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: 0.75
+                        )
+                )
+                .shadow(color: Color.black.opacity(0.22), radius: 3, y: 1.5)
+                .opacity(settings.isEnabled ? 1.0 : 0.65)
+        } else if !isOutsideApplications, let appIcon = NSApp.applicationIconImage {
+            Image(nsImage: appIcon)
+                .resizable()
+                .interpolation(.high)
+                .aspectRatio(contentMode: .fill)
+                .frame(width: 34, height: 34)
+                .clipShape(logoShape)
+                .opacity(settings.isEnabled ? 1.0 : 0.65)
+        } else {
+            ZStack {
+                logoShape
+                    .fill(statusInfo.color.opacity(0.16))
+                    .frame(width: 34, height: 34)
+                Image(systemName: settings.isEnabled ? "rectangle.and.hand.point.up.left.fill" : "hand.raised.slash")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(statusInfo.color)
             }
         }
     }
@@ -362,17 +480,25 @@ struct PopoverView: View {
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
             .background(Capsule().fill(Color.primary.opacity(0.06)))
-            .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
+            .overlay(Capsule().strokeBorder(Color.primary.opacity(0.09), lineWidth: 0.5))
     }
 
     // MARK: - Live Interactive Control Card
 
     private var brtAccent: Color {
-        colorScheme == .dark ? .yellow : Color(red: 0.78, green: 0.56, blue: 0.0)
+        colorScheme == .dark ? .yellow : Color(red: 0.80, green: 0.56, blue: 0.0)
+    }
+
+    private var brtHighlight: Color {
+        colorScheme == .dark ? Color(red: 1.0, green: 0.94, blue: 0.55) : Color(red: 0.98, green: 0.78, blue: 0.16)
     }
 
     private var volAccent: Color {
-        colorScheme == .dark ? .cyan : Color(red: 0.0, green: 0.55, blue: 0.72)
+        colorScheme == .dark ? .cyan : Color(red: 0.0, green: 0.56, blue: 0.74)
+    }
+
+    private var volHighlight: Color {
+        colorScheme == .dark ? Color(red: 0.58, green: 0.95, blue: 1.0) : Color(red: 0.18, green: 0.78, blue: 0.94)
     }
 
     private var volumeButtonSymbol: String {
@@ -395,7 +521,11 @@ struct PopoverView: View {
                         .frame(width: 24, height: 24)
                         .background(
                             RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .fill(Color.yellow.opacity(colorScheme == .dark ? 0.16 : 0.22))
+                                .fill(Color.yellow.opacity(colorScheme == .dark ? 0.18 : 0.22))
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .strokeBorder(brtAccent.opacity(0.26), lineWidth: 0.6)
                         )
 
                     VStack(alignment: .leading, spacing: 4) {
@@ -426,7 +556,8 @@ struct PopoverView: View {
                         InteractiveLevelBar(
                             value: router.brightnessLevel ?? 0,
                             accent: brtAccent,
-                            trackColor: Color.yellow.opacity(colorScheme == .dark ? 0.15 : 0.20),
+                            highlight: brtHighlight,
+                            trackColor: Color.yellow.opacity(colorScheme == .dark ? 0.16 : 0.20),
                             isEnabled: router.brightnessTarget != .unsupported,
                             accessibilityLabel: "Brightness",
                             accessibilityValue: router.brightnessLevel.map { "\(Int(($0 * 100).rounded())) percent" } ?? "Unavailable",
@@ -442,7 +573,7 @@ struct PopoverView: View {
                     }
                 }
 
-                Divider().opacity(0.55)
+                Divider().opacity(0.45)
 
                 // 2. Live Volume Bar (with clickable Mute button)
                 HStack(alignment: .center, spacing: 9) {
@@ -457,7 +588,11 @@ struct PopoverView: View {
                                 RoundedRectangle(cornerRadius: 7, style: .continuous)
                                     .fill(router.isMuted
                                           ? Color.primary.opacity(0.08)
-                                          : Color.cyan.opacity(colorScheme == .dark ? 0.16 : 0.18))
+                                          : Color.cyan.opacity(colorScheme == .dark ? 0.18 : 0.20))
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .strokeBorder((router.isMuted ? Color.primary : volAccent).opacity(0.24), lineWidth: 0.6)
                             )
                     }
                     .buttonStyle(.plain)
@@ -477,7 +612,8 @@ struct PopoverView: View {
                         InteractiveLevelBar(
                             value: router.isMuted ? 0 : (router.volumeLevel ?? 0),
                             accent: router.isMuted ? .secondary : volAccent,
-                            trackColor: Color.cyan.opacity(colorScheme == .dark ? 0.15 : 0.18),
+                            highlight: router.isMuted ? .secondary.opacity(0.6) : volHighlight,
+                            trackColor: Color.cyan.opacity(colorScheme == .dark ? 0.16 : 0.18),
                             isEnabled: router.volumeLevel != nil,
                             accessibilityLabel: "Volume",
                             accessibilityValue: router.isMuted ? "Muted" : (router.volumeLevel.map { "\(Int(($0 * 100).rounded())) percent" } ?? "Unavailable"),
@@ -511,7 +647,7 @@ struct PopoverView: View {
             }
         }()
 
-        return HStack(spacing: 6) {
+        let pillContent = HStack(spacing: 6) {
             if isActive {
                 Image(systemName: router.liveActivityIcon ?? "sparkles")
                     .font(.system(size: 10.5, weight: .semibold))
@@ -519,7 +655,7 @@ struct PopoverView: View {
                     .contentTransition(.symbolEffect(.replace))
             } else {
                 Circle()
-                    .fill(settings.isEnabled ? Color.green.opacity(0.65) : Color.secondary.opacity(0.45))
+                    .fill(settings.isEnabled ? Color.green.opacity(0.75) : Color.secondary.opacity(0.45))
                     .frame(width: 6, height: 6)
             }
             Text(displayText)
@@ -529,18 +665,34 @@ struct PopoverView: View {
                 .truncationMode(.tail)
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 5)
+        .padding(.vertical, 5.5)
         .frame(maxWidth: .infinity)
-        .background(
-            Capsule()
-                .fill(isActive ? tint.opacity(colorScheme == .dark ? 0.16 : 0.12) : Color.primary.opacity(0.045))
-        )
-        .overlay(
-            Capsule()
-                .strokeBorder(isActive ? tint.opacity(0.38) : Color.primary.opacity(0.07), lineWidth: 0.65)
-        )
-        .animation(.easeInOut(duration: 0.18), value: router.liveActivityText)
-        .animation(.easeInOut(duration: 0.18), value: router.liveActivityIcon)
+
+        return Group {
+            if #available(macOS 26.0, *) {
+                pillContent
+                    .glassEffect(isActive ? .regular.tint(tint.opacity(0.30)) : .regular, in: Capsule())
+                    .overlay(
+                        Capsule()
+                            .strokeBorder(
+                                isActive ? tint.opacity(0.42) : Color.white.opacity(colorScheme == .dark ? 0.14 : 0.26),
+                                lineWidth: 0.65
+                            )
+                    )
+            } else {
+                pillContent
+                    .background(
+                        Capsule()
+                            .fill(isActive ? tint.opacity(colorScheme == .dark ? 0.18 : 0.13) : Color.primary.opacity(0.05))
+                    )
+                    .overlay(
+                        Capsule()
+                            .strokeBorder(isActive ? tint.opacity(0.38) : Color.primary.opacity(0.08), lineWidth: 0.65)
+                    )
+            }
+        }
+        .animation(.spring(response: 0.26, dampingFraction: 0.86), value: router.liveActivityText)
+        .animation(.spring(response: 0.26, dampingFraction: 0.86), value: router.liveActivityIcon)
     }
 
     // MARK: - Quick Controls Card
@@ -850,6 +1002,7 @@ struct PopoverView: View {
 private struct InteractiveLevelBar: View {
     let value: Float
     let accent: Color
+    let highlight: Color
     let trackColor: Color
     let isEnabled: Bool
     let accessibilityLabel: String
@@ -866,24 +1019,54 @@ private struct InteractiveLevelBar: View {
             let width = max(1, geo.size.width)
             let thumbSize: CGFloat = isDragging ? 13 : 11
             let fillWidth = max(0, min(width, width * clamped))
+            let activeFillWidth = max(fillWidth, clamped > 0 ? 8 : 0)
             let thumbOffset = max(0, min(width - thumbSize, fillWidth - thumbSize * 0.5))
 
             ZStack(alignment: .leading) {
                 Capsule()
                     .fill(trackColor)
-                    .frame(height: 8)
-                Capsule()
-                    .fill(accent.opacity(isEnabled ? 0.92 : 0.35))
-                    .frame(width: max(fillWidth, clamped > 0 ? 8 : 0), height: 8)
+                    .overlay(
+                        Capsule()
+                            .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.5)
+                    )
+                    .frame(height: 8.5)
+
+                ZStack(alignment: .top) {
+                    Capsule()
+                        .fill(
+                            LinearGradient(
+                                colors: [
+                                    accent.opacity(isEnabled ? 0.90 : 0.35),
+                                    highlight.opacity(isEnabled ? 0.98 : 0.42),
+                                ],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                    Capsule()
+                        .fill(
+                            LinearGradient(
+                                colors: [Color.white.opacity(isEnabled ? 0.55 : 0.15), Color.white.opacity(0.0)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                        .frame(height: 3.5)
+                        .padding(.horizontal, 1.5)
+                        .padding(.top, 0.75)
+                }
+                .frame(width: activeFillWidth, height: 8.5)
+
                 Circle()
                     .fill(Color.white)
                     .frame(width: thumbSize, height: thumbSize)
-                    .shadow(color: Color.black.opacity(0.22), radius: isDragging ? 2.5 : 1.5, y: 0.5)
+                    .shadow(color: Color.black.opacity(0.24), radius: isDragging ? 3 : 1.5, y: 0.75)
                     .overlay(
-                        Circle().strokeBorder(accent.opacity(isEnabled ? 0.45 : 0.2), lineWidth: 0.75)
+                        Circle().strokeBorder(accent.opacity(isEnabled ? 0.55 : 0.2), lineWidth: 0.85)
                     )
                     .offset(x: thumbOffset)
             }
+            .animation(isDragging ? nil : .spring(response: 0.24, dampingFraction: 0.84), value: clamped)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .contentShape(Rectangle())
             .gesture(
@@ -930,21 +1113,60 @@ private struct InteractiveLevelBar: View {
 }
 
 private struct CardContainer<Content: View>: View {
+    @Environment(\.colorScheme) private var colorScheme
     var padding: CGFloat = 10
     @ViewBuilder let content: Content
 
     var body: some View {
-        content
-            .padding(padding)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(Color(nsColor: .controlBackgroundColor).opacity(0.72))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.75)
-            )
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        let rimGradient = LinearGradient(
+            colors: [
+                Color.white.opacity(colorScheme == .dark ? 0.24 : 0.55),
+                Color.white.opacity(colorScheme == .dark ? 0.04 : 0.12),
+                Color.primary.opacity(0.08),
+            ],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+
+        if #available(macOS 26.0, *) {
+            content
+                .padding(padding)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .glassEffect(.regular.interactive(), in: shape)
+                .overlay(
+                    shape.strokeBorder(rimGradient, lineWidth: 0.65)
+                )
+        } else {
+            content
+                .padding(padding)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    ZStack {
+                        shape.fill(.ultraThinMaterial)
+                        shape.fill(Color(nsColor: .controlBackgroundColor).opacity(colorScheme == .dark ? 0.34 : 0.52))
+                    }
+                )
+                .overlay(
+                    shape.strokeBorder(rimGradient, lineWidth: 0.8)
+                )
+        }
+    }
+}
+
+private struct PopoverVisualEffectBackground: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .popover
+        view.blendingMode = .behindWindow
+        view.state = .active
+        return view
+    }
+
+    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {
+        nsView.material = .popover
+        nsView.blendingMode = .behindWindow
+        nsView.state = .active
     }
 }
 
@@ -959,7 +1181,11 @@ private struct RowIconBadge: View {
             .frame(width: 22, height: 22)
             .background(
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(tint.opacity(0.14))
+                    .fill(tint.opacity(0.15))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(tint.opacity(0.22), lineWidth: 0.5)
             )
     }
 }
@@ -974,7 +1200,7 @@ private struct DisclosureRow<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button {
-                withAnimation(.easeInOut(duration: 0.18)) {
+                withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
                     isExpanded.toggle()
                 }
             } label: {
@@ -1000,6 +1226,7 @@ private struct DisclosureRow<Content: View>: View {
                     .padding(.horizontal, 10)
                     .padding(.bottom, 10)
                     .padding(.top, 2)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
     }

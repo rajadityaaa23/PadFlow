@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1050" width="1600" height="1050" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', sans-serif">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#090B12"/>
+      <stop offset="50%" stop-color="#101420"/>
+      <stop offset="100%" stop-color="#090B12"/>
+    </linearGradient>
+    <linearGradient id="card" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1C2234" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#0E121E" stop-opacity="0.90"/>
+    </linearGradient>
+  </defs>
+  <rect width="1600" height="1050" fill="url(#bg)"/>
+  <text x="56" y="76" fill="#F5F7FC" font-size="34" font-weight="700">PadFlow Trackpad Zones &amp; Default Thresholds</text>
+  <text x="56" y="108" fill="#AEB8D6" font-size="16">Normalized [0, 1] × [0, 1] coordinate space · Top &amp; Bottom edges own all four corners · Center stays 100% native macOS</text>
+  <rect x="1364" y="44" width="180" height="34" rx="17" fill="#22D3EE" fill-opacity="0.14" stroke="#22D3EE" stroke-opacity="0.4"/>
+  <text x="1454" y="66" text-anchor="middle" fill="#7AEFFF" font-size="13.5" font-weight="600" font-family="ui-monospace, SFMono-Regular, monospace">PadZones Defaults</text>
+
+  <rect x="56" y="138" width="970" height="856" rx="24" fill="url(#card)" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="1.2"/>
+  <text x="541" y="182" text-anchor="middle" fill="#FFB84D" font-size="15" font-weight="600">Top 14% (y ≥ 0.86) · 5 Equal Buttons · Owns Top Corners</text>
+
+  <g>
+    <clipPath id="padClip"><rect x="112" y="214" width="858" height="590" rx="34"/></clipPath>
+    <rect x="112" y="214" width="858" height="590" rx="34" fill="#0F131F"/>
+    <g clip-path="url(#padClip)">
+      <rect x="112" y="214" width="858" height="82.6" fill="#FF8A2B" fill-opacity="0.22"/>
+      <rect x="118" y="220" width="159.6" height="70.6" rx="12" fill="#FF8A2B" fill-opacity="0.20" stroke="#FFB84D" stroke-opacity="0.55"/>
+      <rect x="289.6" y="220" width="159.6" height="70.6" rx="12" fill="#FF8A2B" fill-opacity="0.20" stroke="#FFB84D" stroke-opacity="0.55"/>
+      <rect x="461.2" y="220" width="159.6" height="70.6" rx="12" fill="#FF8A2B" fill-opacity="0.20" stroke="#FFB84D" stroke-opacity="0.55"/>
+      <rect x="632.8" y="220" width="159.6" height="70.6" rx="12" fill="#FF8A2B" fill-opacity="0.20" stroke="#FFB84D" stroke-opacity="0.55"/>
+      <rect x="804.4" y="220" width="159.6" height="70.6" rx="12" fill="#FF8A2B" fill-opacity="0.20" stroke="#FFB84D" stroke-opacity="0.55"/>
+      <text x="197.8" y="260" text-anchor="middle" fill="#F5F7FC" font-size="13.5" font-weight="700">1. Notes</text>
+      <text x="369.4" y="252" text-anchor="middle" fill="#F5F7FC" font-size="13.5" font-weight="700">2. Screenshot</text>
+      <text x="369.4" y="271" text-anchor="middle" fill="#FFB84D" font-size="11.5" font-family="ui-monospace, monospace">⇧⌘4</text>
+      <text x="541" y="252" text-anchor="middle" fill="#F5F7FC" font-size="13.5" font-weight="700">3. Mission Ctrl</text>
+      <text x="541" y="271" text-anchor="middle" fill="#FFB84D" font-size="11.5" font-family="ui-monospace, monospace">Ctrl+↑</text>
+      <text x="712.6" y="252" text-anchor="middle" fill="#F5F7FC" font-size="13.5" font-weight="700">4. Play/Pause</text>
+      <text x="712.6" y="271" text-anchor="middle" fill="#FFB84D" font-size="11.5">⏯</text>
+      <text x="884.2" y="252" text-anchor="middle" fill="#F5F7FC" font-size="13.5" font-weight="700">5. Mute</text>
+      <text x="884.2" y="271" text-anchor="middle" fill="#FFB84D" font-size="11.5">Audio</text>
+
+      <rect x="112" y="727.3" width="858" height="76.7" fill="#28D170" fill-opacity="0.20"/>
+      <rect x="118" y="733.3" width="419" height="64.7" rx="12" fill="#28D170" fill-opacity="0.18" stroke="#5CEB94" stroke-opacity="0.55"/>
+      <rect x="545" y="733.3" width="419" height="64.7" rx="12" fill="#28D170" fill-opacity="0.18" stroke="#5CEB94" stroke-opacity="0.55"/>
+      <text x="327.5" y="761" text-anchor="middle" fill="#F5F7FC" font-size="14" font-weight="700">◀ Left Half (x &lt; 0.50)</text>
+      <text x="327.5" y="781" text-anchor="middle" fill="#5CEB94" font-size="11.5">Tap: Rewind Seek (−5s…) · Swipe ←: Previous</text>
+      <text x="754.5" y="761" text-anchor="middle" fill="#F5F7FC" font-size="14" font-weight="700">Right Half (x ≥ 0.50) ▶</text>
+      <text x="754.5" y="781" text-anchor="middle" fill="#5CEB94" font-size="11.5">Tap: Forward Seek (+5s…) · Swipe →: Next</text>
+
+      <rect x="112" y="296.6" width="60.1" height="430.7" fill="#FCD138" fill-opacity="0.24" stroke="#FFE87A" stroke-opacity="0.65" stroke-width="1.5"/>
+      <text x="142" y="512" text-anchor="middle" fill="#FFE87A" font-size="13.5" font-weight="700" transform="rotate(-90 142 512)">BRIGHTNESS (7%) · Built-in + DDC/CI</text>
+
+      <rect x="909.9" y="296.6" width="60.1" height="430.7" fill="#22D3EE" fill-opacity="0.24" stroke="#7AEFFF" stroke-opacity="0.65" stroke-width="1.5"/>
+      <text x="940" y="512" text-anchor="middle" fill="#7AEFFF" font-size="13.5" font-weight="700" transform="rotate(90 940 512)">VOLUME (7%) · CoreAudio + Auto-Unmute</text>
+
+      <text x="541" y="498" text-anchor="middle" fill="#F5F7FC" font-size="28" font-weight="700">100% Native macOS</text>
+      <text x="541" y="528" text-anchor="middle" fill="#AEB8D6" font-size="14.5" font-weight="500">Cursor tracking · Clicks · Dragging · 2+ Finger Scroll, Pinch &amp; Mission Control</text>
+      <text x="541" y="556" text-anchor="middle" fill="#7A87A6" font-size="13" font-weight="600" font-family="ui-monospace, monospace">x ∈ (0.07, 0.93) · y ∈ (0.13, 0.86)</text>
+    </g>
+    <rect x="112" y="214" width="858" height="590" rx="34" fill="none" stroke="#FFFFFF" stroke-opacity="0.28" stroke-width="2.2"/>
+  </g>
+
+  <text x="541" y="840" text-anchor="middle" fill="#5CEB94" font-size="15" font-weight="600">Bottom 13% (y ≤ 0.13) · Universal Media Bar · Owns Bottom Corners</text>
+
+  <rect x="96" y="874" width="890" height="92" rx="14" fill="#1C2234" fill-opacity="0.7" stroke="#6B78FA" stroke-opacity="0.4"/>
+  <text x="118" y="908" fill="#F5F7FC" font-size="14.5" font-weight="700">Corner Precedence Order:  top (y ≥ 1 − top) → bottom (y ≤ bottom) → left (x ≤ side) → right (x ≥ 1 − side)</text>
+  <text x="118" y="936" fill="#AEB8D6" font-size="13.5">Top &amp; Bottom rows own all four trackpad corners so corner taps never accidentally trigger Brightness or Volume sliders.</text>
+
+  <rect x="1054" y="138" width="490" height="356" rx="22" fill="url(#card)" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="1.2"/>
+  <text x="1082" y="182" fill="#F5F7FC" font-size="20" font-weight="700">Default Edge Sensitivity</text>
+  <text x="1082" y="206" fill="#7A87A6" font-size="13">Configurable per-edge in Menu Bar → Edge Sizes</text>
+  <g font-size="13.5">
+    <rect x="1080" y="232" width="438" height="44" rx="10" fill="#FFFFFF" fill-opacity="0.045"/><circle cx="1099" cy="254" r="5" fill="#FF8A2B"/><text x="1114" y="253" fill="#F5F7FC" font-weight="600">Top Row (5 Buttons)</text><text x="1114" y="269" fill="#7A87A6" font-size="11.5">Range 8%–24%</text><text x="1504" y="259" text-anchor="end" fill="#FF8A2B" font-family="ui-monospace, monospace" font-weight="600">14% (y ≥ 0.86)</text>
+    <rect x="1080" y="283" width="438" height="44" rx="10" fill="#FFFFFF" fill-opacity="0.045"/><circle cx="1099" cy="305" r="5" fill="#28D170"/><text x="1114" y="304" fill="#F5F7FC" font-weight="600">Bottom Bar (Media)</text><text x="1114" y="320" fill="#7A87A6" font-size="11.5">Range 8%–22%</text><text x="1504" y="310" text-anchor="end" fill="#28D170" font-family="ui-monospace, monospace" font-weight="600">13% (y ≤ 0.13)</text>
+    <rect x="1080" y="334" width="438" height="44" rx="10" fill="#FFFFFF" fill-opacity="0.045"/><circle cx="1099" cy="356" r="5" fill="#FCD138"/><text x="1114" y="355" fill="#F5F7FC" font-weight="600">Left Edge (Brightness)</text><text x="1114" y="371" fill="#7A87A6" font-size="11.5">Range 4%–16%</text><text x="1504" y="361" text-anchor="end" fill="#FCD138" font-family="ui-monospace, monospace" font-weight="600">7% (x ≤ 0.07)</text>
+    <rect x="1080" y="385" width="438" height="44" rx="10" fill="#FFFFFF" fill-opacity="0.045"/><circle cx="1099" cy="407" r="5" fill="#22D3EE"/><text x="1114" y="406" fill="#F5F7FC" font-weight="600">Right Edge (Volume)</text><text x="1114" y="422" fill="#7A87A6" font-size="11.5">Range 4%–16%</text><text x="1504" y="412" text-anchor="end" fill="#22D3EE" font-family="ui-monospace, monospace" font-weight="600">7% (x ≥ 0.93)</text>
+    <rect x="1080" y="436" width="438" height="44" rx="10" fill="#FFFFFF" fill-opacity="0.045"/><circle cx="1099" cy="458" r="5" fill="#FFFFFF"/><text x="1114" y="457" fill="#F5F7FC" font-weight="600">Slider Step Size</text><text x="1114" y="473" fill="#7A87A6" font-size="11.5">5% per step (⇧⌥ = 1.25%)</text><text x="1504" y="463" text-anchor="end" fill="#F5F7FC" font-family="ui-monospace, monospace" font-weight="600">0.06 / sens</text>
+  </g>
+
+  <rect x="1054" y="516" width="490" height="478" rx="22" fill="url(#card)" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="1.2"/>
+  <text x="1082" y="560" fill="#F5F7FC" font-size="20" font-weight="700">Exact Gesture &amp; Guard Thresholds</text>
+  <text x="1082" y="584" fill="#7A87A6" font-size="13">Deterministic rules enforced by PadFlowCore.Router</text>
+  <g font-size="13">
+    <rect x="1080" y="608" width="438" height="36" rx="8" fill="#FFFFFF" fill-opacity="0.04"/><text x="1094" y="630" fill="#F5F7FC" font-weight="600">Tap travel cap</text><text x="1504" y="630" text-anchor="end" fill="#FFB84D" font-family="ui-monospace, monospace" font-weight="600">&lt; 0.02 normalized</text>
+    <rect x="1080" y="649" width="438" height="36" rx="8" fill="#FFFFFF" fill-opacity="0.04"/><text x="1094" y="671" fill="#F5F7FC" font-weight="600">Tap duration cap</text><text x="1504" y="671" text-anchor="end" fill="#FFB84D" font-family="ui-monospace, monospace" font-weight="600">&lt; 250 ms (or physical click)</text>
+    <rect x="1080" y="690" width="438" height="36" rx="8" fill="#FFFFFF" fill-opacity="0.04"/><text x="1094" y="712" fill="#F5F7FC" font-weight="600">Directional claim</text><text x="1504" y="712" text-anchor="end" fill="#7AEFFF" font-family="ui-monospace, monospace" font-weight="600">≥ 0.03 &amp; 1.5× axis ratio</text>
+    <rect x="1080" y="731" width="438" height="36" rx="8" fill="#FFFFFF" fill-opacity="0.04"/><text x="1094" y="753" fill="#F5F7FC" font-weight="600">Bottom swipe arm</text><text x="1504" y="753" text-anchor="end" fill="#5CEB94" font-family="ui-monospace, monospace" font-weight="600">≥ 0.12 horizontal travel</text>
+    <rect x="1080" y="772" width="438" height="36" rx="8" fill="#FFFFFF" fill-opacity="0.04"/><text x="1094" y="794" fill="#F5F7FC" font-weight="600">Upward veer cancel</text><text x="1504" y="794" text-anchor="end" fill="#F5575C" font-family="ui-monospace, monospace" font-weight="600">0.05 upward / 0.06 corridor</text>
+    <rect x="1080" y="813" width="438" height="36" rx="8" fill="#FFFFFF" fill-opacity="0.04"/><text x="1094" y="835" fill="#F5F7FC" font-weight="600">Post-arm reversal</text><text x="1504" y="835" text-anchor="end" fill="#F5575C" font-family="ui-monospace, monospace" font-weight="600">0.04 pullback cancels swipe</text>
+    <rect x="1080" y="854" width="438" height="36" rx="8" fill="#FFFFFF" fill-opacity="0.04"/><text x="1094" y="876" fill="#F5F7FC" font-weight="600">Seek chain window</text><text x="1504" y="876" text-anchor="end" fill="#5CEB94" font-family="ui-monospace, monospace" font-weight="600">450 ms (±5s → ±10s → ±15s)</text>
+    <rect x="1080" y="895" width="438" height="36" rx="8" fill="#FFFFFF" fill-opacity="0.04"/><text x="1094" y="917" fill="#F5F7FC" font-weight="600">Typing suppression</text><text x="1504" y="917" text-anchor="end" fill="#FFE87A" font-family="ui-monospace, monospace" font-weight="600">300 ms after real keyDown</text>
+    <rect x="1080" y="936" width="438" height="36" rx="8" fill="#FFFFFF" fill-opacity="0.04"/><text x="1094" y="958" fill="#F5F7FC" font-weight="600">Palm rejection filter</text><text x="1504" y="958" text-anchor="end" fill="#FFE87A" font-family="ui-monospace, monospace" font-weight="600">majorAxis ≥ 18.0 ignored</text>
+  </g>
+</svg>
