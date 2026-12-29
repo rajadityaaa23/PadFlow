@@ -69,15 +69,17 @@ PadFlow — Installation Guide
 1. Drag PadFlow.app into the Applications folder.
 2. Open PadFlow from /Applications.
 
-First Launch (Self-Signed Build)
---------------------------------
+First Launch (Self-Signed Build on macOS 15+)
+---------------------------------------------
 This release is signed with a self-signed certificate ("PadFlow Local")
 rather than a paid Apple Developer ID. On first launch, macOS Gatekeeper
-may block it:
+will block it (right-click -> Open no longer bypasses Gatekeeper on
+macOS 15 Sequoia and later):
   - Click Done, then open System Settings -> Privacy & Security and click
     "Open Anyway" next to PadFlow.
-  - Or run in Terminal:
-      xattr -cr /Applications/PadFlow.app
+  - Or strip only the download quarantine flag in Terminal and launch:
+      xattr -dr com.apple.quarantine /Applications/PadFlow.app
+      open /Applications/PadFlow.app
 
 Required Permission (Only One)
 ------------------------------
@@ -88,8 +90,8 @@ Grant permission to /Applications/PadFlow.app in:
 
 Support & Bug Reports
 ---------------------
-Email:  23rajaditya@gmail.com
-Issues: https://github.com/rajadityaaa23/PadFlow/issues
+Issues (Primary):         https://github.com/rajadityaaa23/PadFlow/issues
+Direct / Security Email:  23rajaditya@gmail.com
 TXT
 
 rm -f "$DMG_PATH"
