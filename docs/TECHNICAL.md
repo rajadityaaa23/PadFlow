@@ -55,7 +55,7 @@ Because `top` and `bottom` are checked first, **top and bottom rows own all four
 - `.idle`: Waiting for the first non-palm contact (`state == 3` hover-in-range or `state == 4` touching). If `sinceKey < 0.3` or `zone(f.x, f.y) == nil`, transitions to `.ignored` until all contacts lift.
 - `.tracking(Track)`: Single contact began in an edge zone.
   - **Live sliders (`.left`, `.right`):** Exempt from commit-on-lift and post-claim veer cancel. Once claimed vertically, horizontal inward drift continues stepping until lift or multi-finger passthrough.
-  - **Commit-on-lift (`.top`, `.bottom`):** Top buttons flash `"Release: <Action>"` while held and commit `.tap(.top, x:)` on lift. Bottom swipes emit `.swipeArmed(forward:)` past `0.12` and `.swipeCommit(forward:)` only on clean lift.
+  - **Commit-on-lift (`.top`, `.bottom`):** Top buttons show `"Release: <Label>"` (the button's label, defaulting to its action name) while held, flash on lift for `0.30s`, and commit `.tap(.top, x:)` on lift. Bottom swipes emit `.swipeArmed(forward:)` past `0.12` and `.swipeCommit(forward:)` only on clean lift.
 - `.cancelled`: Triggered by contact ID replacement, top travel/slot-boundary exit, or bottom corridor/veer/reversal guards; stays cancelled until all contacts lift.
 - `.ignored`: Center touch, typing-suppressed touch, or pre-claim cross-axis drag; stays ignored until all contacts lift (sliding from center into an edge never claims).
 - `.passthrough`: Strictly entered whenever `contacts.count >= 2`, immediately emitting `[.cancel]` and remaining passthrough until `contacts.isEmpty`.
@@ -85,7 +85,7 @@ Because `top` and `bottom` are checked first, **top and bottom rows own all four
 - **`DisplayBrightness`** (`Sources/PadFlow/Actuators/DisplayBrightness.swift`): Built-in panels use dynamically loaded `DisplayServices.framework` (`DisplayServicesGetBrightness` / `DisplayServicesSetBrightness`). External displays are matched via `CoreDisplay_DisplayCreateInfoDictionary` and `DCPAVServiceProxy` (`Location == "External"`) and driven off the main thread (`local.padflow.ddc` queue) via `IOAVServiceCreateWithService` / `IOAVServiceWriteI2C` / `IOAVServiceReadI2C` (chip `0x37`, data `0x51`, VCP `0x10`) with `45 ms` (`0.045s`) write coalescing.
 - **`AudioController`** (`Sources/PadFlow/Actuators/AudioController.swift`): Tracks `kAudioHardwarePropertyDefaultOutputDevice` via CoreAudio listener, reads/writes scalar volume (`kAudioDevicePropertyVolumeScalar` on main or channels `1, 2`) and mute (`kAudioDevicePropertyMute`), unmutes automatically when stepping volume upward from muted, and falls back to `NX_KEYTYPE_SOUND_UP` / `NX_KEYTYPE_SOUND_DOWN` / `NX_KEYTYPE_MUTE`.
 - **`HapticEngine`** (`Sources/PadFlow/Actuators/HapticEngine.swift`): Dynamically loads `MTActuatorCreateFromDeviceID`, `MTActuatorOpen`, `MTActuatorClose`, and `MTActuatorActuate` from `MultitouchSupport.framework` (actuation IDs `3...6`, default `3`), falling back to `NSHapticFeedbackManager`.
-- **`SyntheticEvents`** (`Sources/PadFlow/Actuators/SyntheticEvents.swift`): Posts shortcuts and media keys from an isolated `CGEventSource(stateID: .privateState)` onto `.cgSessionEventTap` so physically held modifiers never leak into synthesized shortcuts.
+- **`SyntheticEvents`** (`Sources/PadFlow/Actuators/SyntheticEvents.swift`): Posts keyboard shortcuts from an isolated `CGEventSource(stateID: .privateState)` onto `.cgSessionEventTap`, and posts `.systemDefined` (subtype `8`) media keys via `NSEvent.otherEvent` with `cgEvent.flags = []`, so physically held modifiers do not leak into synthesized events.
 - **`FloatingHUDPanel` & `PadFlowApp`**: Uses `#available(macOS 26.0, *)` SwiftUI `GlassEffectContainer` / `.glassEffect` (verified on `macOS 27.2.1`) with an `NSVisualEffectView` fallback compiled for earlier deployment targets (`14.0–25.x`, untested on hardware). `WindowVisibilityObserver` attaches to the popover `NSWindow` occlusion/key state so the 30 Hz Diagnostics `TimelineView` runs strictly while expanded and visible.
 
 ---
@@ -178,11 +178,11 @@ codesign --verify --deep --strict /Applications/PadFlow.app
 
 `Sources/PadFlow/Engine/PadSettings.swift` chooses the displayed permission pane name by OS version:
 
-- `majorVersion < 27`: `"Accessibility"` (unverified on hardware; `openAccessibilitySettings()` opens `Privacy_Accessibility`).
+- `majorVersion < 27`: `"Accessibility"` (unverified on hardware).
 - `majorVersion == 27 && minorVersion < 3`: `"Device Control and Data Access"` (**verified** on `macOS 27.2.1`).
 - `majorVersion >= 28 || (majorVersion == 27 && minorVersion >= 3)`: `"System & App Protection Override"` (unverified on hardware).
 
-Note that `scripts/build-dmg.sh` generates `INSTALL.txt` inside the DMG with all three pane names listed.
+On all macOS versions, `PopoverView.openAccessibilitySettings()` (`Sources/PadFlow/App/PadFlowApp.swift`) opens `x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility`. Note that `scripts/build-dmg.sh` generates `INSTALL.txt` inside the DMG with all three pane names listed.
 
 ---
 
