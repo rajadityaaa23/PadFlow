@@ -2,6 +2,8 @@
 
 # PadFlow
 
+[![CI](https://github.com/rajadityaaa23/PadFlow/actions/workflows/ci.yml/badge.svg)](https://github.com/rajadityaaa23/PadFlow/actions/workflows/ci.yml)
+
 PadFlow turns the four outer edges of a built-in MacBook trackpad or external Magic Trackpad into responsive brightness and volume sliders, five customizable quick-action buttons, and a bottom media bar. The center of the trackpad and all standard multi-finger macOS gestures remain untouched.
 
 ![MacBook Air on a sunlit wooden desk showing PadFlow's four touch-sensitive trackpad edge zones mirrored by live Liquid Glass HUD capsules on the screen edges](docs/images/padflow-hero.jpg)

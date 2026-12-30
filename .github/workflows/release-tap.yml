@@ -1,0 +1,233 @@
+# Syncs an already-uploaded, locally self-signed DMG release with:
+#   1. SHA256SUMS.txt on the PadFlow GitHub Release
+#   2. Casks/padflow.rb in rajadityaaa23/homebrew-tap (main)
+#
+# Required secret: HOMEBREW_TAP_TOKEN
+#   1. GitHub -> Settings -> Developer settings -> Personal access tokens -> Fine-grained tokens
+#   2. Repository access: Only select repositories -> rajadityaaa23/homebrew-tap
+#   3. Repository permissions: Contents -> Read and write (leave everything else unset)
+#   4. Add the token in PadFlow: Settings -> Secrets and variables -> Actions -> New repository secret
+#      Name: HOMEBREW_TAP_TOKEN
+#
+# Why this does not build the DMG in CI:
+#   PadFlow distributes a local self-signed DMG so macOS permission grants survive
+#   rebuilds. Building the DMG in CI would require storing the signing certificate
+#   and private key as encrypted secrets, or falling back to ad-hoc signing, which
+#   can force users to re-grant Accessibility / Device Control permission after updates.
+#
+# Release immutability note:
+#   If GitHub release immutability is enabled, assets cannot be added after publishing.
+#   In that case, attach SHA256SUMS.txt while the release is still a draft.
+
+name: Sync Release to Homebrew Tap
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to sync (e.g. v1.0.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-tap
+  cancel-in-progress: false
+
+jobs:
+  sync-tap:
+    name: Upload SHA256SUMS & Update Cask
+    runs-on: ubuntu-latest
+    if: ${{ github.event_name != 'release' || !github.event.release.prerelease }}
+    env:
+      TAP_REPO: rajadityaaa23/homebrew-tap
+      CASK_PATH: Casks/padflow.rb
+      RAW_TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag }}
+
+    steps:
+      - name: Validate tag and inspect release metadata
+        id: meta
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$RAW_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Invalid tag '$RAW_TAG'. Expected format ^v[0-9]+\.[0-9]+\.[0-9]+$." >&2
+            exit 1
+          fi
+
+          VERSION="${RAW_TAG#v}"
+          ASSET="PadFlow-${VERSION}-arm64.dmg"
+
+          META_JSON="$(gh release view "$RAW_TAG" --repo "$REPO" --json isPrerelease,isImmutable,assets)"
+          IS_PRERELEASE="$(jq -r '.isPrerelease' <<< "$META_JSON")"
+          IS_IMMUTABLE="$(jq -r '.isImmutable' <<< "$META_JSON")"
+          HAS_CHECKSUMS="$(jq -r '.assets | any(.name == "SHA256SUMS.txt")' <<< "$META_JSON")"
+
+          if [[ "$IS_PRERELEASE" == "true" ]]; then
+            echo "::notice::Skipping prerelease $RAW_TAG."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          {
+            echo "skip=false"
+            echo "tag=$RAW_TAG"
+            echo "version=$VERSION"
+            echo "asset=$ASSET"
+            echo "is_immutable=$IS_IMMUTABLE"
+            echo "has_checksums=$HAS_CHECKSUMS"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Download release DMG and generate SHA256SUMS.txt
+        id: checksum
+        if: steps.meta.outputs.skip != 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          ASSET: ${{ steps.meta.outputs.asset }}
+        run: |
+          set -euo pipefail
+          rm -rf dist
+          mkdir -p dist
+
+          gh release download "$TAG" \
+            --repo "$REPO" \
+            --pattern "$ASSET" \
+            --dir dist \
+            --clobber
+
+          if [[ ! -f "dist/$ASSET" ]]; then
+            echo "::error::Expected asset '$ASSET' was not found on release $TAG." >&2
+            exit 1
+          fi
+
+          (
+            cd dist
+            sha256sum "$ASSET" > SHA256SUMS.txt
+          )
+          cat dist/SHA256SUMS.txt
+
+          SHA256="$(awk '{print $1}' dist/SHA256SUMS.txt)"
+          if [[ ! "$SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::Unexpected SHA-256 format: $SHA256" >&2
+            exit 1
+          fi
+          echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
+
+      - name: Upload SHA256SUMS.txt to GitHub Release
+        if: steps.meta.outputs.skip != 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          IS_IMMUTABLE: ${{ steps.meta.outputs.is_immutable }}
+          HAS_CHECKSUMS: ${{ steps.meta.outputs.has_checksums }}
+        run: |
+          set -euo pipefail
+          if [[ "$IS_IMMUTABLE" == "true" ]]; then
+            if [[ "$HAS_CHECKSUMS" == "true" ]]; then
+              mkdir -p existing
+              gh release download "$TAG" --repo "$REPO" --pattern "SHA256SUMS.txt" --dir existing --clobber
+              if cmp -s dist/SHA256SUMS.txt existing/SHA256SUMS.txt; then
+                echo "::notice::Release $TAG is immutable, and existing SHA256SUMS.txt matches; continuing."
+                exit 0
+              fi
+              echo "::error::Release $TAG is immutable and its SHA256SUMS.txt does not match the generated file. Attach SHA256SUMS.txt while the release is still a draft." >&2
+              exit 1
+            fi
+            echo "::error::Release $TAG is immutable; assets cannot be added after publishing. Attach SHA256SUMS.txt while the release is still a draft." >&2
+            exit 1
+          fi
+
+          gh release upload "$TAG" dist/SHA256SUMS.txt --repo "$REPO" --clobber
+
+      - name: Verify HOMEBREW_TAP_TOKEN secret is set
+        if: steps.meta.outputs.skip != 'true'
+        shell: bash
+        env:
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$TAP_TOKEN" ]]; then
+            echo "::error::HOMEBREW_TAP_TOKEN secret is empty or not configured. Create a fine-grained token for $TAP_REPO (Contents: Read and write) and add it under Settings -> Secrets and variables -> Actions." >&2
+            exit 1
+          fi
+
+      - name: Check out Homebrew tap
+        if: steps.meta.outputs.skip != 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ env.TAP_REPO }}
+          ref: main
+          path: homebrew-tap
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+
+      - name: Update cask, validate syntax, and push
+        if: steps.meta.outputs.skip != 'true'
+        shell: bash
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          SHA256: ${{ steps.checksum.outputs.sha256 }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          set -euo pipefail
+          ruby - <<'RUBY'
+          version = ENV.fetch("VERSION")
+          sha256 = ENV.fetch("SHA256")
+          path = File.join("homebrew-tap", ENV.fetch("CASK_PATH"))
+
+          abort("::error::Missing #{path}") unless File.exist?(path)
+          content = File.read(path)
+
+          version_re = /^([ \t]*version[ \t]+")([0-9]+\.[0-9]+\.[0-9]+)(")$/
+          sha_re = /^([ \t]*sha256[ \t]+")([0-9a-f]{64})(")$/
+
+          version_matches = content.scan(version_re)
+          abort("::error::Expected exactly 1 version line in #{path}, found #{version_matches.length}") unless version_matches.length == 1
+
+          sha_matches = content.scan(sha_re)
+          abort("::error::Expected exactly 1 sha256 line in #{path}, found #{sha_matches.length}") unless sha_matches.length == 1
+
+          current_version = version_matches[0][1]
+          current_sha = sha_matches[0][1]
+
+          if (version.split(".").map(&:to_i) <=> current_version.split(".").map(&:to_i)) < 0
+            abort("::error::Refusing to downgrade #{path} from #{current_version} to #{version}")
+          end
+
+          updated = content
+            .sub(version_re) { "#{$1}#{version}#{$3}" }
+            .sub(sha_re) { "#{$1}#{sha256}#{$3}" }
+
+          if updated == content
+            puts "No change needed: #{path} already has version #{current_version} and sha256 #{current_sha}."
+          else
+            File.write(path, updated)
+            puts "Updated #{path}: version #{current_version} -> #{version}, sha256 #{current_sha} -> #{sha256}"
+          end
+          RUBY
+
+          cd homebrew-tap
+          git diff -- "$CASK_PATH"
+          ruby -c "$CASK_PATH"
+
+          if git diff --quiet -- "$CASK_PATH"; then
+            echo "Cask is already up to date; nothing to commit."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- "$CASK_PATH"
+          git commit -m "padflow ${VERSION} (sync from ${TAG})"
+          git push origin main

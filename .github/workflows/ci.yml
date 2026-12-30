@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: Build & Test (macOS arm64)
+    # macos-26 (arm64) ships Xcode 26.6 / macOS 26.5 SDK by default, which is
+    # required for `#available(macOS 26.0, *)` GlassEffectContainer / .glassEffect.
+    # macos-15 defaults to Xcode 16.4 (macOS 15 SDK) and lacks those symbols.
+    # (If Swift 6.4 / macOS 27 SDK APIs are ever adopted, switch to xcode-27.)
+    runs-on: macos-26
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Show toolchain versions
+        shell: bash
+        run: |
+          set -euo pipefail
+          swift --version
+          xcodebuild -version
+
+      - name: Build
+        shell: bash
+        run: |
+          set -euo pipefail
+          swift build
+
+      - name: Test
+        shell: bash
+        run: |
+          set -euo pipefail
+          swift test
