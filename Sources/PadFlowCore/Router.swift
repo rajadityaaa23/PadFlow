@@ -34,7 +34,9 @@ public enum Intent: Equatable, Sendable {
 /// Helpers for suppressing edge touch-starts immediately after real typing
 /// without letting PadFlow's own synthetic keyDown events suppress rapid edge taps.
 public enum TypingSuppression {
-    public static let thresholdSeconds: Double = 0.3
+    public static let thresholdSeconds: Double = 2.5
+    public static let syntheticMatchWindowSeconds: Double = 2.7
+    public static let syntheticRetentionSeconds: Double = 3.0
     /// Small tolerances for WindowServer IPC lag/jitter when matching our own synthetic keyDown
     /// without swallowing real keys pressed >12 ms after or >15 ms before a synthetic post.
     private static let postLagTolerance: Double = 0.015
@@ -55,13 +57,33 @@ public enum TypingSuppression {
         recentSyntheticKeyAges: [Double]
     ) -> Double {
         guard !rawSinceKey.isNaN, rawSinceKey >= 0 else { return .infinity }
-        for age in recentSyntheticKeyAges where age >= 0 && age < 0.5 {
+        for age in recentSyntheticKeyAges where age >= 0 && age < syntheticMatchWindowSeconds {
             if rawSinceKey <= age + postLagTolerance,
                rawSinceKey >= age - postLeadTolerance {
                 return .infinity
             }
         }
         return rawSinceKey
+    }
+}
+
+/// Retains timestamps of self-posted synthetic `keyDown` events and computes their ages
+/// within `TypingSuppression.syntheticRetentionSeconds`.
+public struct SyntheticKeyPostHistory: Equatable, Sendable {
+    private var recentKeyDownPostTimes: [Double] = []
+
+    public init() {}
+
+    public mutating func record(at time: Double) {
+        guard time.isFinite else { return }
+        recentKeyDownPostTimes.append(time)
+        recentKeyDownPostTimes.removeAll { time - $0 > TypingSuppression.syntheticRetentionSeconds }
+    }
+
+    public mutating func recentPostAges(now: Double) -> [Double] {
+        guard now.isFinite else { return [] }
+        recentKeyDownPostTimes.removeAll { now - $0 > TypingSuppression.syntheticRetentionSeconds }
+        return recentKeyDownPostTimes.map { max(0, now - $0) }
     }
 }
 

@@ -26,15 +26,15 @@ brew install --cask rajadityaaa23/tap/padflow
 
 | Release Asset | Verified System | Size |
 |---|---|---|
-| [PadFlow-1.0.0-arm64.dmg](https://github.com/rajadityaaa23/PadFlow/releases/download/v1.0.0/PadFlow-1.0.0-arm64.dmg) | Apple Silicon (`arm64`), macOS 14+ (tested on 27.2.1) | `2,560,902 bytes` (`2.4 MB`) |
+| [PadFlow-1.0.1-arm64.dmg](https://github.com/rajadityaaa23/PadFlow/releases/download/v1.0.1/PadFlow-1.0.1-arm64.dmg) | Apple Silicon (`arm64`), macOS 14+ (tested on 27.2.1) | `2,562,879 bytes` (`2.4 MB`) |
 
 <details>
 <summary>Verify SHA-256 checksum</summary>
 
 ```bash
-shasum -a 256 ~/Downloads/PadFlow-1.0.0-arm64.dmg
+shasum -a 256 ~/Downloads/PadFlow-1.0.1-arm64.dmg
 # Expected:
-# 3d8584899b2b1d97a22376e5cb9c1cd31ca1620d5d15296cde1397153676af7c
+# 5cc2091e255ff8b168db05442b867ecea286ff5455b1ff0907cb2c270c75cf24
 ```
 
 </details>
@@ -45,7 +45,7 @@ Browse all versions on the [GitHub Releases page](https://github.com/rajadityaaa
 
 ### Quick Setup
 
-1. **Install:** Run `brew install --cask rajadityaaa23/tap/padflow`, or open `PadFlow-1.0.0-arm64.dmg` and drag **PadFlow.app** into **Applications** (use the collapsible checksum block above if you want to verify the DMG in Terminal first).
+1. **Install:** Run `brew install --cask rajadityaaa23/tap/padflow`, or open `PadFlow-1.0.1-arm64.dmg` and drag **PadFlow.app** into **Applications** (use the collapsible checksum block above if you want to verify the DMG in Terminal first).
 
 2. **Approve first launch:** Because this release is signed with a local self-signed certificate rather than a paid Apple Developer ID, Gatekeeper blocks the first launch.
    Open **PadFlow** from `/Applications`, click **Done**, then open **System Settings -> Privacy & Security** and click **Open Anyway** next to **PadFlow** (see Troubleshooting below for the Terminal command).
@@ -82,10 +82,11 @@ Browse all versions on the [GitHub Releases page](https://github.com/rajadityaaa
 - After each adjustment or action, the menu bar icon temporarily switches to the matching symbol for 3 seconds before returning to the PadFlow icon.
 - A translucent floating HUD appears only during active edge interactions, with **Full** (live trackpad map), **Minimal** (compact edge pills), and **Hidden** modes.
 
-### Native Trackpad Priority
+### Native Trackpad Priority & Palm Rejection
 
-- Touching the trackpad with two or more fingers anywhere immediately hands control back to standard macOS scrolling, zooming, and desktop gestures.
-- Built-in typing suppression and palm filtering ignore accidental wrist or palm touches while typing, and top and bottom rows take priority at all four corners.
+- **Palm rejection:** Filters out broad wrist and palm contacts based on touch contact size (adjustable with **Record Fingertip** and **Record Palm** under **Palm Calibration & Diagnostics**, default threshold `18.0`).
+- **2.5-second typing suppression (with palm rejection):** Whenever any real keyboard key is pressed, PadFlow automatically ignores new touches on all four special edge zones (brightness, volume, top buttons, and media bar) for **2.5 seconds** after your last keystroke so accidental edge brushes cannot interrupt typing. Normal cursor movement, clicks, scrolling, and pinch remain active throughout the 2.5-second window, and PadFlow's own shortcut actions (such as **Copy**, **Paste**, **Undo**, **Screenshot**, or **Spotlight**) do not trigger the pause. No extra **Input Monitoring** permission is required.
+- Touching the trackpad with two or more fingers anywhere immediately hands control back to standard macOS scrolling, zooming, and desktop gestures, and top and bottom rows take priority at all four corners.
 - Supports both built-in MacBook trackpads and connected external Magic Trackpads, recovering automatically after sleep or trackpad reconnects.
 
 ---
@@ -104,7 +105,7 @@ Click the **PadFlow** icon in the menu bar to pause or resume edge controls usin
 | **Launch at Login** | Start PadFlow automatically when you log in to macOS |
 | **Customize Top Buttons** | Rename any of the 5 slots and choose from 12 actions (**Notes**, **Screenshot**, **Mission Control**, **Play/Pause**, **Mute**, **Lock**, **Copy**, **Paste**, **Undo**, **Spotlight**, **Next**, **Previous**), plus **Reset Defaults** |
 | **Edge Sizes** | Tune **Sides** (`4%–16%`), **Top** (`8%–24%`), and **Bottom** (`8%–22%`), plus **Reset** |
-| **Palm Calibration & Diagnostics** | Capture samples with **Record Fingertip** and **Record Palm**, **Clear** readings, check permission status with **Open Settings**, and adjust the **Palm** threshold slider (`5.0–40.0`, default `18.0`) or **Reset** |
+| **Palm Calibration & Diagnostics** | Capture samples with **Record Fingertip** and **Record Palm**, **Clear** readings, check permission status with **Open Settings**, and adjust the **Palm** threshold slider (`5.0–40.0`, default `18.0`) or **Reset** (pairs automatically with fixed `2.5 s` post-keystroke typing suppression) |
 
 For architecture, exact coordinate thresholds, gesture state machine rules, developer builds, and diagnostic logs, see [docs/TECHNICAL.md](docs/TECHNICAL.md).
 

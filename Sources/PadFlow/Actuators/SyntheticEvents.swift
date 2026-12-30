@@ -7,19 +7,17 @@ private let mediaLog = Logger(subsystem: "local.padflow", category: "MediaBar")
 
 private final class KeyPostClock: @unchecked Sendable {
     private let lock = NSLock()
-    private var recentKeyDownPostTimes: [Double] = []
+    private var history = SyntheticKeyPostHistory()
 
     func record(at time: Double) {
         lock.withLock {
-            recentKeyDownPostTimes.append(time)
-            recentKeyDownPostTimes.removeAll { time - $0 > 0.6 }
+            history.record(at: time)
         }
     }
 
     func recentPostAges(now: Double) -> [Double] {
         lock.withLock {
-            recentKeyDownPostTimes.removeAll { now - $0 > 0.6 }
-            return recentKeyDownPostTimes.map { max(0, now - $0) }
+            history.recentPostAges(now: now)
         }
     }
 }

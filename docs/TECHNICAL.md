@@ -2,7 +2,7 @@
 
 Back to [README.md](../README.md).
 
-This document covers PadFlow's coordinate system, exact routing thresholds, state machine, hardware actuators, repository layout, local code-signing and build pipeline, live logging, and `UserDefaults` schema. Every constant and behavior below is verified against `Sources/`, `Tests/`, `scripts/`, and `Package.swift` for `v1.0.0`.
+This document covers PadFlow's coordinate system, exact routing thresholds, state machine, hardware actuators, repository layout, local code-signing and build pipeline, live logging, and `UserDefaults` schema. Every constant and behavior below is verified against `Sources/`, `Tests/`, `scripts/`, and `Package.swift` for `v1.0.1`.
 
 ---
 
@@ -41,7 +41,7 @@ Because `top` and `bottom` are checked first, **top and bottom rows own all four
 | **Slider Trackpad Travel Step** | `step = 0.06 / sliderSensitivity` (`sliderSensitivity` default `1.0`) | `0.5–2.5` (`UserDefaults` only) | Trackpad vertical travel required per emitted `.step(zone, n)` (`PadSettings.sliderSensitivity`, `RouterOwner.configure`). |
 | **Slider Output Delta** | `5.0%` (`0.050`) per step; `1.25%` (`0.0125`) with `⇧⌥` | Fixed | `ZoneRouter.verticalDeltaPerStep = 0.050`, multiplied by `0.25` when `⇧⌥` (`.maskShift` + `.maskAlternate`) are held. |
 | **Seek Chain Window** | `0.45s` (`450 ms`) | Fixed (`SeekChain.chainWindowSeconds`) | `doubleTapToSeek = true` (default): `0, ±5, ±10, ±15…`; `false`: `±5, ±10, ±15…` from tap 1. Resets on side flip, `> 0.45s`, or `end()`. |
-| **Typing Suppression** | `0.3s` (`300 ms`) | Fixed (`TypingSuppression.thresholdSeconds`) | Ignores new edge touches within `300 ms` of real HID `keyDown`; excludes PadFlow synthetic keys (`+0.015s` lag / `-0.012s` lead tolerance). |
+| **Typing Suppression** | `2.5s` (`2500 ms`) | Fixed (`TypingSuppression.thresholdSeconds`) | Ignores new edge touches within `2.5 s` of real HID `keyDown` while leaving normal cursor/click/scroll active; excludes PadFlow synthetic keys via `SyntheticKeyPostHistory` (`2.7s` match window, `3.0s` retention, `+0.015s` lag / `-0.012s` lead tolerance). |
 | **Palm Rejection (`majorAxis`)** | `<= 18.0` accepted; `> 18.0` dropped | `5.0–40.0` (UI, step `0.5`); `1.0–60.0` (`UserDefaults` clamp) | `RouterOwner` passes contacts with `majorAxis <= palmMajorAxisThreshold` into `Router.update`. UI label reads `"Palm ≥ %.1f"`. |
 
 ---
@@ -52,7 +52,7 @@ Because `top` and `bottom` are checked first, **top and bottom rows own all four
 
 `Router.Phase` transitions cleanly on every multitouch frame (including empty frames):
 
-- `.idle`: Waiting for the first non-palm contact (`state == 3` hover-in-range or `state == 4` touching). If `sinceKey < 0.3` or `zone(f.x, f.y) == nil`, transitions to `.ignored` until all contacts lift.
+- `.idle`: Waiting for the first non-palm contact (`state == 3` hover-in-range or `state == 4` touching). If `sinceKey < 2.5` or `zone(f.x, f.y) == nil`, transitions to `.ignored` until all contacts lift.
 - `.tracking(Track)`: Single contact began in an edge zone.
   - **Live sliders (`.left`, `.right`):** Exempt from commit-on-lift and post-claim veer cancel. Once claimed vertically, horizontal inward drift continues stepping until lift or multi-finger passthrough.
   - **Commit-on-lift (`.top`, `.bottom`):** Top buttons show `"Release: <Label>"` (the button's label, defaulting to its action name) while held, flash on lift for `0.30s`, and commit `.tap(.top, x:)` on lift. Bottom swipes emit `.swipeArmed(forward:)` past `0.12` and `.swipeCommit(forward:)` only on clean lift.
@@ -168,10 +168,10 @@ git clone https://github.com/rajadityaaa23/PadFlow.git
 cd PadFlow
 
 swift build                       # Debug build (CMultitouch, PadFlowCore, PadFlow)
-swift test                        # Runs 49 unit tests (35 RouterTests + 14 SeekChainTests)
+swift test                        # Runs 53 unit tests (39 RouterTests + 14 SeekChainTests)
 ./scripts/build-app.sh            # Builds adapter + release binary, signs & verifies ./build/PadFlow.app
 ./scripts/build-app.sh --install  # Quits running app, installs to /Applications/PadFlow.app, verifies & launches
-./scripts/build-dmg.sh            # Stages, compresses, verifies & mount-tests ./build/PadFlow-1.0.0-arm64.dmg
+./scripts/build-dmg.sh            # Stages, compresses, verifies & mount-tests ./build/PadFlow-1.0.1-arm64.dmg
 ./scripts/build-dmg.sh --rebuild  # Runs ./scripts/build-app.sh first, then builds the DMG
 ```
 

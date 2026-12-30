@@ -6,7 +6,7 @@ Security fixes are provided for the latest `1.x` release only.
 
 | Version | Supported |
 | --- | --- |
-| Latest `1.x` (currently `1.0.0`) | Yes |
+| Latest `1.x` (currently `1.0.1`) | Yes |
 | Earlier builds / pre-releases | No |
 
 ## Reporting a Vulnerability
@@ -29,4 +29,4 @@ An audit of `Sources/` and `Vendor/mediaremote-adapter/` confirms zero networkin
 
 ## Release Signing
 
-`v1.0.0` is signed with a local self-signed certificate rather than a paid Apple Developer ID and is not notarized. Verify downloaded DMGs using the SHA-256 checksum published on the [GitHub Releases](https://github.com/rajadityaaa23/PadFlow/releases) page.
+`v1.0.1` (and `v1.0.0`) are signed with a local self-signed certificate rather than a paid Apple Developer ID and are not notarized. Verify downloaded DMGs using the SHA-256 checksum published on the [GitHub Releases](https://github.com/rajadityaaa23/PadFlow/releases) page.
