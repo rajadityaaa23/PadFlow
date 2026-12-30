@@ -1,4 +1,4 @@
-<img src="docs/images/padflow-logo.jpg" alt="PadFlow logo" width="76" />
+<img src="docs/images/padflow-logo.png" alt="PadFlow logo" width="76" />
 
 # PadFlow
 
@@ -56,7 +56,7 @@ Browse all versions on the [GitHub Releases page](https://github.com/rajadityaaa
 
 ## Core Features
 
-![PadFlow trackpad edge zones: top 14% quick-action buttons, left 7% brightness slider, right 7% volume slider, bottom 13% media bar, and native center area](docs/images/padflow-trackpad-zones.jpg)
+![PadFlow trackpad edge zones: top 14% quick-action buttons, left 7% brightness slider, right 7% volume slider, bottom 13% media bar, and native center area](docs/images/padflow-trackpad-zones.png)
 
 ### Left & Right Edge Sliders
 
