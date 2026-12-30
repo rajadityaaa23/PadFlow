@@ -98,18 +98,25 @@ PadFlow/
 ├── PadFlow.entitlements                    # Unsandboxed entitlement (com.apple.security.app-sandbox = false)
 ├── LICENSE                                 # MIT License
 ├── THIRD_PARTY_NOTICES.md                  # mediaremote-adapter BSD-3-Clause notice
+├── SECURITY.md                             # Private vulnerability reporting & local-only audit
+├── CHANGELOG.md                            # Release history (Keep a Changelog + SemVer)
 ├── .github/
-│   └── ISSUE_TEMPLATE/
-│       └── bug_report.md                   # GitHub bug report template
+│   ├── ISSUE_TEMPLATE/
+│   │   └── bug_report.md                   # GitHub bug report template
+│   └── workflows/
+│       ├── ci.yml                          # macOS arm64 swift build & swift test CI
+│       └── release-tap.yml                 # SHA256SUMS.txt upload & Homebrew cask sync
 ├── Assets/                                 # Bundled PadFlow.icns, MenuBarIconTemplate.pdf, PadFlowLogo.png
 ├── docs/
 │   ├── TECHNICAL.md                        # This technical & developer reference
-│   └── images/                             # Legacy generated PNG diagrams (unlinked from README.md)
+│   ├── social-preview.png                  # 1280x640 repository social preview image
+│   └── images/                             # Visual assets linked from README.md (.jpg)
 ├── scripts/
 │   ├── build-app.sh                        # Builds release binary, bundles adapter, signs & installs
 │   ├── build-dmg.sh                        # Packages, verifies & mount-tests compressed .dmg
 │   ├── build-mediaremote-adapter.sh        # Builds arm64 MediaRemoteAdapter.framework & test client
-│   └── generate-assets.swift               # Dev-only legacy asset & diagram generator (do not run for UI previews)
+│   ├── generate-assets.swift               # Dev-only legacy asset & diagram generator (do not run for UI previews)
+│   └── generate-social-preview.py          # Offline local generator for docs/social-preview.png
 ├── Sources/
 │   ├── CMultitouch/                        # C ABI layout for MTTouch (96-byte struct)
 │   ├── PadFlowCore/
