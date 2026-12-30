@@ -1,10 +1,10 @@
+<img src="docs/images/padflow-logo.jpg" alt="PadFlow logo" width="76" />
+
 # PadFlow
 
 PadFlow turns the four outer edges of a built-in MacBook trackpad or external Magic Trackpad into responsive brightness and volume sliders, five customizable quick-action buttons, and a bottom media bar. The center of the trackpad and all standard multi-finger macOS gestures remain untouched.
 
-<!-- TODO: Replace with real screen recording GIF of edge sliders + HUD -->
-
-<!-- TODO: Replace with real macOS screenshot of the menu bar popover -->
+![MacBook Air on a sunlit wooden desk running PadFlow](docs/images/padflow-hero.jpg)
 
 ---
 
@@ -35,6 +35,8 @@ Download directly from the link above or browse all versions on the [GitHub Rele
 ---
 
 ## Core Features
+
+![PadFlow trackpad edge zones: top 14% quick-action buttons, left 7% brightness slider, right 7% volume slider, bottom 13% media bar, and native center area](docs/images/padflow-trackpad-zones.jpg)
 
 ### Left & Right Edge Sliders
 
@@ -69,6 +71,8 @@ Download directly from the link above or browse all versions on the [GitHub Rele
 ## Customization
 
 Click the **PadFlow** icon in the menu bar to pause or resume edge controls using the top switch, or adjust every setting live:
+
+![PadFlow macOS menu bar icon and open popover showing live brightness and volume controls, HUD Mode, Double-tap to seek, Launch at Login, and collapsed configuration sections](docs/images/padflow-menubar-popover.jpg)
 
 | Setting / Section | Options & Defaults |
 |---|---|
