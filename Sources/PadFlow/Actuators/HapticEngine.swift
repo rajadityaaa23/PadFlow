@@ -2,6 +2,7 @@ import AppKit
 import Darwin
 import Foundation
 import IOKit
+import PadFlowCore
 
 /// Trackpad haptic feedback via MultitouchSupport's private MTActuator* API,
 /// loaded dynamically via dlopen/dlsym, with NSHapticFeedbackManager fallback.
@@ -21,6 +22,8 @@ final class HapticEngine {
     private var fnActuate: ActuateFn?
 
     private var actuators: [UInt64: CFTypeRef] = [:]
+    private var burstGeneration: UInt64 = 0
+    private var pendingBurstTask: Task<Void, Never>?
 
     private init() {
         loadFramework()
@@ -40,10 +43,12 @@ final class HapticEngine {
     }
 
     func stop() {
+        cancelPendingPulses()
         closeAll()
     }
 
     func shutdown() {
+        cancelPendingPulses()
         closeAll()
         if let handle {
             dlclose(handle)
@@ -51,8 +56,50 @@ final class HapticEngine {
         }
     }
 
+    func cancelPendingPulses() {
+        burstGeneration &+= 1
+        pendingBurstTask?.cancel()
+        pendingBurstTask = nil
+    }
+
+    /// Plays a haptic pattern. The first pulse fires synchronously for instant feel;
+    /// any follow-up pulses are scheduled with cancellation on new patterns, stop, or cancel.
+    func play(_ pattern: HapticPattern, deviceID: UInt64? = nil) {
+        cancelPendingPulses()
+        guard let first = pattern.pulses.first else { return }
+        let orderedRemaining = pattern.pulses.dropFirst().sorted { $0.delayMs < $1.delayMs }
+        fireSingle(actuationID: first.actuationID, deviceID: deviceID)
+        guard !orderedRemaining.isEmpty else { return }
+
+        let generation = burstGeneration
+        pendingBurstTask = Task { @MainActor [weak self] in
+            var elapsedMs = max(0, first.delayMs)
+            for pulse in orderedRemaining {
+                let targetMs = max(elapsedMs, pulse.delayMs)
+                let waitMs = targetMs - elapsedMs
+                elapsedMs = targetMs
+                if waitMs > 0 {
+                    do {
+                        try await Task.sleep(for: .milliseconds(waitMs))
+                    } catch {
+                        return
+                    }
+                }
+                guard !Task.isCancelled, let self, self.burstGeneration == generation else { return }
+                self.fireSingle(actuationID: pulse.actuationID, deviceID: deviceID)
+            }
+            if let self, self.burstGeneration == generation {
+                self.pendingBurstTask = nil
+            }
+        }
+    }
+
     /// Fires a single crisp haptic tick (IDs 3...6; default 3).
     func tick(deviceID: UInt64? = nil, actuationID: Int32 = 3) {
+        play(HapticPattern(pulses: [HapticPulse(actuationID: actuationID)]), deviceID: deviceID)
+    }
+
+    private func fireSingle(actuationID: Int32, deviceID: UInt64?) {
         let id = max(3, min(6, actuationID))
         if let fnActuate {
             let ref = deviceID.flatMap { actuators[$0] } ?? actuators.values.first
@@ -60,7 +107,16 @@ final class HapticEngine {
                 return
             }
         }
-        NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
+        let fallbackPattern: NSHapticFeedbackManager.FeedbackPattern
+        switch id {
+        case 6:
+            fallbackPattern = .generic
+        case 4, 5:
+            fallbackPattern = .alignment
+        default:
+            fallbackPattern = .levelChange
+        }
+        NSHapticFeedbackManager.defaultPerformer.perform(fallbackPattern, performanceTime: .now)
     }
 
     private func closeAll() {

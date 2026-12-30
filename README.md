@@ -33,15 +33,15 @@ brew install --cask rajadityaaa23/tap/padflow
 
 | Release Asset | Verified System | Size |
 |---|---|---|
-| [PadFlow-1.0.1-arm64.dmg](https://github.com/rajadityaaa23/PadFlow/releases/download/v1.0.1/PadFlow-1.0.1-arm64.dmg) | Apple Silicon (`arm64`), macOS 14+ (tested on 27.2.1) | `2,562,879 bytes` (`2.4 MB`) |
+| [PadFlow-1.0.2-arm64.dmg](https://github.com/rajadityaaa23/PadFlow/releases/download/v1.0.2/PadFlow-1.0.2-arm64.dmg) | Apple Silicon (`arm64`), macOS 14+ (tested on 27.2.1) | `2,573,737 bytes` (`2.5 MB`) |
 
 <details>
 <summary>Verify SHA-256 checksum</summary>
 
 ```bash
-shasum -a 256 ~/Downloads/PadFlow-1.0.1-arm64.dmg
+shasum -a 256 ~/Downloads/PadFlow-1.0.2-arm64.dmg
 # Expected:
-# 5cc2091e255ff8b168db05442b867ecea286ff5455b1ff0907cb2c270c75cf24
+# 71f61d5c83a8808fa9cc49d6d413240e41eecf9bbadaa1bf83f3914b96fba353
 ```
 
 </details>
@@ -52,7 +52,7 @@ Browse all versions on the [GitHub Releases page](https://github.com/rajadityaaa
 
 ### Quick Setup
 
-1. **Install:** Run `brew install --cask rajadityaaa23/tap/padflow`, or open `PadFlow-1.0.1-arm64.dmg` and drag **PadFlow.app** into **Applications** (use the collapsible checksum block above if you want to verify the DMG in Terminal first).
+1. **Install:** Run `brew install --cask rajadityaaa23/tap/padflow`, or open `PadFlow-1.0.2-arm64.dmg` and drag **PadFlow.app** into **Applications** (use the collapsible checksum block above if you want to verify the DMG in Terminal first).
 
 2. **Approve first launch:** Because this release is signed with a local self-signed certificate rather than a paid Apple Developer ID, Gatekeeper blocks the first launch.
    Open **PadFlow** from `/Applications`, click **Done**, then open **System Settings -> Privacy & Security** and click **Open Anyway** next to **PadFlow** (see Troubleshooting below for the Terminal command).
@@ -71,18 +71,18 @@ Browse all versions on the [GitHub Releases page](https://github.com/rajadityaaa
 
 - **Left edge (Brightness):** Slide up or down to adjust brightness on your built-in display or whichever external monitor your pointer is currently on.
 - **Right edge (Volume):** Slide up or down to adjust system output volume; raising volume from muted unmutes automatically.
-- **Precision & feedback:** Both sliders provide subtle trackpad haptic ticks, anchor the cursor while sliding, and support `4x` fine adjustments when holding `⇧⌥`.
+- **Precision & feedback:** Both sliders anchor the cursor while sliding, support `4x` fine adjustments when holding `⇧⌥`, and deliver level-scaled trackpad haptic ticks only when brightness or volume actually changes (stepping up as levels rise and down as levels drop).
 
 ### Top Edge Action Bar
 
-- Five customizable quick-action buttons span the top edge (defaults: **Notes**, **Screenshot**, **Mission Control**, **Play/Pause**, **Mute**).
+- Five customizable quick-action buttons span the top edge (defaults: **Notes**, **Screenshot**, **Mission Control**, **Play/Pause**, **Mute**), with fixed high-intensity crisp haptic feedback.
 - Actions trigger on finger lift rather than touch-down, so you can cancel an accidental brush simply by sliding away before lifting.
 
 ### Bottom Media Bar
 
 - **Seek backward or forward:** Tap the left or right half of the bottom edge to jump in `5`-second steps across Apple Music, Spotify, browsers, and other Now Playing apps.
-- **Double-tap or single-tap:** By default, **Double-tap to seek** arms on tap 1 and compounds steps (`±5s`, `±10s`, `±15s`, and so on) on rapid taps; you can switch to single-tap seeking in the popover.
-- **Track skipping:** Swipe left or right along the bottom edge and lift to skip to the previous or next track.
+- **Double-tap or single-tap:** By default, **Double-tap to seek** arms on tap 1 and compounds steps (`±5s`, `±10s`, `±15s`, and so on) on rapid taps with escalating haptic feedback (minimal at `±5s`, stronger as skipped seconds increase); you can switch to single-tap seeking in the popover.
+- **Track skipping:** Swipe left or right along the bottom edge (with an instant high-frequency swipe vibration burst) and lift to skip to the previous or next track.
 
 ### Menu Bar Feedback & Floating HUD
 

@@ -2,7 +2,7 @@
 
 Back to [README.md](../README.md).
 
-This document covers PadFlow's coordinate system, exact routing thresholds, state machine, hardware actuators, repository layout, local code-signing and build pipeline, live logging, and `UserDefaults` schema. Every constant and behavior below is verified against `Sources/`, `Tests/`, `scripts/`, and `Package.swift` for `v1.0.1`.
+This document covers PadFlow's coordinate system, exact routing thresholds, state machine, hardware actuators, repository layout, local code-signing and build pipeline, live logging, and `UserDefaults` schema. Every constant and behavior below is verified against `Sources/`, `Tests/`, `scripts/`, and `Package.swift` for `v1.0.2`.
 
 ---
 
@@ -84,7 +84,7 @@ Because `top` and `bottom` are checked first, **top and bottom rows own all four
 
 - **`DisplayBrightness`** (`Sources/PadFlow/Actuators/DisplayBrightness.swift`): Built-in panels use dynamically loaded `DisplayServices.framework` (`DisplayServicesGetBrightness` / `DisplayServicesSetBrightness`). External displays are matched via `CoreDisplay_DisplayCreateInfoDictionary` and `DCPAVServiceProxy` (`Location == "External"`) and driven off the main thread (`local.padflow.ddc` queue) via `IOAVServiceCreateWithService` / `IOAVServiceWriteI2C` / `IOAVServiceReadI2C` (chip `0x37`, data `0x51`, VCP `0x10`) with `45 ms` (`0.045s`) write coalescing.
 - **`AudioController`** (`Sources/PadFlow/Actuators/AudioController.swift`): Tracks `kAudioHardwarePropertyDefaultOutputDevice` via CoreAudio listener, reads/writes scalar volume (`kAudioDevicePropertyVolumeScalar` on main or channels `1, 2`) and mute (`kAudioDevicePropertyMute`), unmutes automatically when stepping volume upward from muted, and falls back to `NX_KEYTYPE_SOUND_UP` / `NX_KEYTYPE_SOUND_DOWN` / `NX_KEYTYPE_MUTE`.
-- **`HapticEngine`** (`Sources/PadFlow/Actuators/HapticEngine.swift`): Dynamically loads `MTActuatorCreateFromDeviceID`, `MTActuatorOpen`, `MTActuatorClose`, and `MTActuatorActuate` from `MultitouchSupport.framework` (actuation IDs `3...6`, default `3`), falling back to `NSHapticFeedbackManager`.
+- **`HapticEngine`** (`Sources/PadFlow/Actuators/HapticEngine.swift`) & **`HapticFeedbackPolicy`** (`Sources/PadFlowCore/Haptics.swift`): Dynamically loads `MTActuatorCreateFromDeviceID`, `MTActuatorOpen`, `MTActuatorClose`, and `MTActuatorActuate` from `MultitouchSupport.framework` (actuation IDs `3...6`), with pattern-matched `NSHapticFeedbackManager` fallback (`.levelChange` / `.alignment` / `.generic`). Top buttons fire a fixed strong click (`6`); sliders fire only when `didChange` is true and scale monotonically with level (`3` `< 0.34`, `4` `< 0.67`, `6` `>= 0.67`), falling back to direction (`4` up, `3` down) when scalar level is unavailable; bottom swipe-arm fires an instant 4-pulse high-frequency burst (`3@0ms`, `4@15ms`, `6@30ms`, `4@45ms`) and commit fires `6`; seek chains escalate symmetrically with cumulative seconds (`±5s`: `3`, `±10s`: `4`, `±15s`: `6`, `±20s`: `6, 4@28ms`, `±25s+`: `6, 6@28ms`). Follow-up pulses are cancelled on new patterns, `.cancel`, `stop()`, and `shutdown()`.
 - **`SyntheticEvents`** (`Sources/PadFlow/Actuators/SyntheticEvents.swift`): Posts keyboard shortcuts from an isolated `CGEventSource(stateID: .privateState)` onto `.cgSessionEventTap`, and posts `.systemDefined` (subtype `8`) media keys via `NSEvent.otherEvent` with `cgEvent.flags = []`, so physically held modifiers do not leak into synthesized events.
 - **`FloatingHUDPanel` & `PadFlowApp`**: Uses `#available(macOS 26.0, *)` SwiftUI `GlassEffectContainer` / `.glassEffect` (verified on `macOS 27.2.1`) with an `NSVisualEffectView` fallback compiled for earlier deployment targets (`14.0–25.x`, untested on hardware). `WindowVisibilityObserver` attaches to the popover `NSWindow` occlusion/key state so the 30 Hz Diagnostics `TimelineView` runs strictly while expanded and visible.
 
@@ -120,6 +120,7 @@ PadFlow/
 ├── Sources/
 │   ├── CMultitouch/                        # C ABI layout for MTTouch (96-byte struct)
 │   ├── PadFlowCore/
+│   │   ├── Haptics.swift                   # Pure HapticPulse, HapticPattern, HapticFeedbackPolicy
 │   │   └── Router.swift                    # Pure Router, TypingSuppression, SeekChain, SeekMath
 │   └── PadFlow/
 │       ├── App/PadFlowApp.swift            # MenuBarExtra, AppDelegate, hot-plug/wake recovery, PopoverView
@@ -139,7 +140,8 @@ PadFlow/
 │       │   └── SyntheticEvents.swift
 │       └── UI/FloatingHUDPanel.swift       # Full (548x278) & Minimal contextual edge HUDs
 ├── Tests/PadFlowTests/
-│   ├── RouterTests.swift                   # 35 unit tests for Router & TypingSuppression
+│   ├── HapticsTests.swift                  # 8 unit tests for HapticFeedbackPolicy
+│   ├── RouterTests.swift                   # 39 unit tests for Router & TypingSuppression
 │   └── SeekChainTests.swift                # 14 unit tests for SeekChain & SeekMath
 └── Vendor/mediaremote-adapter/             # Pinned upstream mediaremote-adapter (BSD-3-Clause)
 ```
@@ -150,7 +152,7 @@ PadFlow/
 
 ### Prerequisites & Targets
 
-- **Verified hardware/OS:** Apple Silicon (`arm64`), tested on MacBook Air M5 running **macOS 27.2.1 (`26B131`)** with Swift `6.4.4`, `arm64-apple-macosx27.2.0`, Clang, and `iconutil`.
+- **Verified hardware/OS:** Apple Silicon (`arm64`), tested on **macOS 27.2.1** with Swift `6.4.4`, `arm64-apple-macosx27.2.0`, Clang, and `iconutil`.
 - **Build deployment target:** `Package.swift` (`swift-tools-version: 5.9`, `StrictConcurrency`), `scripts/build-mediaremote-adapter.sh` (`-arch arm64 -mmacosx-version-min=14.0`), and `scripts/build-app.sh` (`LSMinimumSystemVersion = 14.0`) set a macOS 14.0 minimum deployment target. Runtime behavior on macOS versions below `27.2.1` or `27.3+` is untested on hardware.
 
 ### Create a Self-Signed `"PadFlow Local"` Certificate (Once)
@@ -171,7 +173,7 @@ swift build                       # Debug build (CMultitouch, PadFlowCore, PadFl
 swift test                        # Runs 53 unit tests (39 RouterTests + 14 SeekChainTests)
 ./scripts/build-app.sh            # Builds adapter + release binary, signs & verifies ./build/PadFlow.app
 ./scripts/build-app.sh --install  # Quits running app, installs to /Applications/PadFlow.app, verifies & launches
-./scripts/build-dmg.sh            # Stages, compresses, verifies & mount-tests ./build/PadFlow-1.0.1-arm64.dmg
+./scripts/build-dmg.sh            # Stages, compresses, verifies & mount-tests ./build/PadFlow-1.0.2-arm64.dmg
 ./scripts/build-dmg.sh --rebuild  # Runs ./scripts/build-app.sh first, then builds the DMG
 ```
 

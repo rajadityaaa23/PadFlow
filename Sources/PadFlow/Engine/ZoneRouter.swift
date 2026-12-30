@@ -162,6 +162,7 @@ final class ZoneRouter: ObservableObject {
         statusMessage = nil
         cancelledMessage = nil
         activeDeviceID = 0
+        HapticEngine.shared.cancelPendingPulses()
         seekChain.end()
         mediaFeedbackSeq &+= 1
         mediaEpoch &+= 1
@@ -190,6 +191,7 @@ final class ZoneRouter: ObservableObject {
             switch intent {
             case .cancel:
                 handledCancel = true
+                HapticEngine.shared.cancelPendingPulses()
                 let wasSliderZone = trackingSliderZone || activeZone == .leftBrightness || activeZone == .rightVolume
                 let hadActiveGesture = isClaimed
                     || activeZone != .none
@@ -260,7 +262,7 @@ final class ZoneRouter: ObservableObject {
                 bottomArmedDirection = forward ? 1 : -1
                 bottomDirection = forward ? 1 : -1
                 bottomPulseText = forward ? "Release for Next ⏭" : "Release for Prev ⏮"
-                HapticEngine.shared.tick(deviceID: activeDeviceID, actuationID: 3)
+                HapticEngine.shared.play(HapticFeedbackPolicy.swipeArmed, deviceID: activeDeviceID)
 
             case let .swipeCommit(forward):
                 handledCommitOrStatus = true
@@ -268,7 +270,7 @@ final class ZoneRouter: ObservableObject {
                 seekChain.end()
                 mediaLog.info("[b] bottom-classified gesture=swipe-commit dir=\(forward ? "right" : "left", privacy: .public)")
                 triggerSkip(forward: forward, source: "bottomSwipe")
-                HapticEngine.shared.tick(deviceID: activeDeviceID)
+                HapticEngine.shared.play(HapticFeedbackPolicy.swipeCommit, deviceID: activeDeviceID)
 
             case let .tap(zone, x):
                 handledCommitOrStatus = true
@@ -382,8 +384,8 @@ final class ZoneRouter: ObservableObject {
             if let displayID = brightnessDisplayID {
                 brightnessDisplayName = Self.displayName(for: displayID)
             }
-            if res.didChange {
-                HapticEngine.shared.tick(deviceID: activeDeviceID, actuationID: 3)
+            if let pattern = HapticFeedbackPolicy.slider(level: res.value, deltaSteps: count, didChange: res.didChange) {
+                HapticEngine.shared.play(pattern, deviceID: activeDeviceID)
             }
             let icon = count >= 0 ? "sun.max.fill" : "sun.min.fill"
             let label = brightnessLevel.map { "Brightness \(Int(($0 * 100).rounded()))%" } ?? "Brightness (\(res.target.rawValue))"
@@ -393,8 +395,8 @@ final class ZoneRouter: ObservableObject {
             let res = AudioController.shared.stepVolume(delta: stepDelta, on: volumeDeviceID)
             if let v = res.value { volumeLevel = v }
             if let m = AudioController.shared.isMuted { isMuted = m }
-            if res.didChange {
-                HapticEngine.shared.tick(deviceID: activeDeviceID, actuationID: 3)
+            if let pattern = HapticFeedbackPolicy.slider(level: res.value, deltaSteps: count, didChange: res.didChange) {
+                HapticEngine.shared.play(pattern, deviceID: activeDeviceID)
             }
             let icon = Self.volumeMenuIcon(level: volumeLevel, increasing: count >= 0, muted: isMuted)
             let label = isMuted ? "Muted" : (volumeLevel.map { "Volume \(Int(($0 * 100).rounded()))%" } ?? (count >= 0 ? "Volume Up" : "Volume Down"))
@@ -440,7 +442,9 @@ final class ZoneRouter: ObservableObject {
         mediaLog.info("[c] actuator-called target=mediaRemoteSeek chainID=\(step.id) seekDelta=\(step.signedTotal) seq=\(seq) source=\(source, privacy: .public)")
         pulseBottom(text: label, direction: dir, duration: 0.55)
         let activitySeq = showTransientActivity(icon: icon, text: pillLabel, kind: .media)
-        HapticEngine.shared.tick(deviceID: activeDeviceID)
+        if let pattern = HapticFeedbackPolicy.seek(signedTotalSeconds: step.signedTotal) {
+            HapticEngine.shared.play(pattern, deviceID: activeDeviceID)
+        }
 
         Task { [weak self] in
             let outcome = await MediaRemoteController.shared.seek(
@@ -503,7 +507,7 @@ final class ZoneRouter: ObservableObject {
     }
 
     private func fireTopButton(_ index: Int) {
-        HapticEngine.shared.tick(deviceID: activeDeviceID)
+        HapticEngine.shared.play(HapticFeedbackPolicy.button, deviceID: activeDeviceID)
         flashButton(index)
 
         let config = buttonConfig(at: index)
