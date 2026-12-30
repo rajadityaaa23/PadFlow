@@ -211,3 +211,13 @@ Log prefixes: `[a]` / `[a-router]` (bottom-zone entry and drop reasons such as `
 | `sliderSensitivity` | `Float` | `1.0` | `UserDefaults`-only (no UI slider); clamped `0.5...2.5`; sets `Router.step = 0.06 / sliderSensitivity`. Example: `defaults write local.padflow sliderSensitivity -float 1.5`. |
 | `palmMajorAxisThreshold` | `Float` | `18.0` | UI slider `5.0...40.0` (step `0.5`); `UserDefaults` clamped `1.0...60.0`. Contacts `<= threshold` are accepted. |
 | `topButtonsConfig` | `Data` (JSON) | 5 defaults | JSON array of `[TopButtonConfig]` (`Notes`, `Screenshot`, `Mission Control`, `Play/Pause`, `Mute`). Legacy `"showDesktop"` entries migrate automatically to `.missionControl`. |
+
+---
+
+## 6. Update Policy (Zero-Network Guardrail)
+
+To uphold PadFlow's offline, zero-network privacy guarantee:
+
+- **Never bundle Sparkle or any background updater** (nor any telemetry, analytics, crash-reporting, or networking library) into `PadFlow.app`.
+- **Supported update channels only:** `brew upgrade --cask padflow` or manual download from [GitHub Releases](https://github.com/rajadityaaa23/PadFlow/releases).
+- **Future UI constraint:** If a **"Check for Updates"** button is ever added, it may only open the GitHub Releases URL in the user's default browser (`NSWorkspace.shared.open`); the app itself must never make network requests.

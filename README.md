@@ -6,6 +6,8 @@ PadFlow turns the four outer edges of a built-in MacBook trackpad or external Ma
 
 ![MacBook Air on a sunlit wooden desk showing PadFlow's four touch-sensitive trackpad edge zones mirrored by live Liquid Glass HUD capsules on the screen edges](docs/images/padflow-hero.jpg)
 
+<!-- DEMO VIDEO: drag the .mp4 here in GitHub's web editor -->
+
 ---
 
 ## Download & Quick Setup
@@ -20,7 +22,7 @@ brew install --cask rajadityaaa23/tap/padflow
 
 | Release Asset | Verified System | Size |
 |---|---|---|
-| [PadFlow-1.0.0-arm64.dmg](https://github.com/rajadityaaa23/PadFlow/releases/download/v1.0.0/PadFlow-1.0.0-arm64.dmg) | Apple Silicon (`arm64`), tested on macOS 27.2.1 | `2,560,902 bytes` (`2.4 MB`) |
+| [PadFlow-1.0.0-arm64.dmg](https://github.com/rajadityaaa23/PadFlow/releases/download/v1.0.0/PadFlow-1.0.0-arm64.dmg) | Apple Silicon (`arm64`), macOS 14+ (tested on 27.2.1) | `2,560,902 bytes` (`2.4 MB`) |
 
 <details>
 <summary>Verify SHA-256 checksum</summary>
@@ -33,7 +35,9 @@ shasum -a 256 ~/Downloads/PadFlow-1.0.0-arm64.dmg
 
 </details>
 
-Browse all versions on the [GitHub Releases page](https://github.com/rajadityaaa23/PadFlow/releases). Intel (`x86_64`) Macs are untested.
+Building from source? See [Developer Build, Self-Signed Certificate & DMG Packaging](docs/TECHNICAL.md#4-developer-build-self-signed-certificate--dmg-packaging).
+
+Browse all versions on the [GitHub Releases page](https://github.com/rajadityaaa23/PadFlow/releases). Intel (`x86_64`) Macs and macOS versions other than 27.2.1 are untested on hardware.
 
 ### Quick Setup
 
@@ -42,7 +46,7 @@ Browse all versions on the [GitHub Releases page](https://github.com/rajadityaaa
 2. **Approve first launch:** Because this release is signed with a local self-signed certificate rather than a paid Apple Developer ID, Gatekeeper blocks the first launch.
    Open **PadFlow** from `/Applications`, click **Done**, then open **System Settings -> Privacy & Security** and click **Open Anyway** next to **PadFlow** (see Troubleshooting below for the Terminal command).
 
-3. **Grant input permission:** On tested macOS 27.2.1, open **System Settings -> Privacy & Security -> Device Control and Data Access** (called **Accessibility** on macOS 14–26) and turn on **PadFlow**.
+3. **Grant input permission:** On **macOS 27.0–27.2** (tested on 27.2.1), open **System Settings -> Privacy & Security -> Device Control and Data Access** and turn on **PadFlow** (called **Accessibility** on macOS 14–26, and **System & App Protection Override** on macOS 27.3+ per `PadSettings.swift`; only macOS 27.2.1 is tested on hardware).
    PadFlow requests only this permission so it can swallow accidental edge clicks and keep your pointer anchored while sliding.
    The menu bar popover displays the exact setting label for your system under **Allow ...** and inside **Palm Calibration & Diagnostics**.
 
@@ -117,7 +121,7 @@ xattr -dr com.apple.quarantine /Applications/PadFlow.app && open /Applications/P
 ### Edge controls stopped working after an update
 
 Replacing a self-signed app bundle can invalidate its existing macOS permission grant.
-Open **System Settings -> Privacy & Security -> Device Control and Data Access** (or **Accessibility** on older macOS versions, matching the label shown in PadFlow's menu bar popover), toggle **PadFlow** off and back on, then relaunch the app.
+Open **System Settings -> Privacy & Security -> Device Control and Data Access** (macOS 27.0–27.2, tested on 27.2.1), **Accessibility** (macOS 14–26), or **System & App Protection Override** (macOS 27.3+), matching the label shown in PadFlow's menu bar popover, toggle **PadFlow** off and back on, then relaunch the app.
 
 ### `"Next unavailable"` or `"Prev unavailable"` on standalone Chrome YouTube videos
 
@@ -130,13 +134,27 @@ Enable **DDC/CI** in your monitor's on-screen display menu and connect over **US
 
 ### Uninstall
 
-1. Open the **PadFlow** menu bar popover, turn off **Launch at Login**, and click **Quit PadFlow**.
-2. Move `/Applications/PadFlow.app` to the Trash and remove PadFlow from **System Settings -> Privacy & Security** (**Device Control and Data Access**, or **Accessibility** on older macOS).
-3. Optionally clear saved preferences:
+First, open the **PadFlow** menu bar popover, turn off **Launch at Login**, and click **Quit PadFlow**.
 
-   ```bash
-   defaults delete local.padflow
-   ```
+- **Homebrew:**
+
+  ```bash
+  brew uninstall --cask --zap padflow
+  ```
+
+- **Direct Download (DMG):**
+
+  Move `/Applications/PadFlow.app` to the Trash and optionally clear saved preferences:
+
+  ```bash
+  defaults delete local.padflow
+  ```
+
+Then remove **PadFlow** from **System Settings -> Privacy & Security** under the permission list for your macOS version:
+
+- **Accessibility** (macOS 14–26)
+- **Device Control and Data Access** (macOS 27.0–27.2; tested on 27.2.1)
+- **System & App Protection Override** (macOS 27.3+, per `PadSettings.swift`; untested on hardware)
 
 ---
 
