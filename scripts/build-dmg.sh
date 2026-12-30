@@ -91,7 +91,8 @@ Grant permission to /Applications/PadFlow.app in:
 Support & Bug Reports
 ---------------------
 Issues (Primary):         https://github.com/rajadityaaa23/PadFlow/issues
-Direct / Security Email:  23rajaditya@gmail.com
+Security Policy:          https://github.com/rajadityaaa23/PadFlow/blob/main/SECURITY.md
+Report Vulnerability:     https://github.com/rajadityaaa23/PadFlow/security/advisories/new
 TXT
 
 rm -f "$DMG_PATH"

@@ -240,6 +240,57 @@ private struct HUDRootView: View {
     }
 }
 
+private struct TopButtonTileView: View {
+    let button: TopButtonConfig
+    let iconName: String
+    let label: String
+    let isFlashed: Bool
+    let isHovered: Bool
+
+    private var isHighlighted: Bool {
+        isFlashed || isHovered
+    }
+
+    private var foregroundColor: Color {
+        isHighlighted ? Color.black : Color.orange.opacity(0.95)
+    }
+
+    private var fillColor: Color {
+        if isFlashed { return Color.orange }
+        if isHovered { return Color.orange.opacity(0.84) }
+        return Color.orange.opacity(0.16)
+    }
+
+    private var borderColor: Color {
+        if isFlashed { return Color.white.opacity(0.92) }
+        return Color.orange.opacity(isHighlighted ? 1.0 : 0.42)
+    }
+
+    private var borderWidth: CGFloat {
+        isHighlighted ? 1.4 : 0.85
+    }
+
+    private var tileShape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: 11, style: .continuous)
+    }
+
+    var body: some View {
+        VStack(spacing: 3) {
+            Image(systemName: iconName)
+                .font(.system(size: 13, weight: .semibold))
+            Text(label)
+                .font(.system(size: 10, weight: .semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .padding(.horizontal, 3)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .foregroundStyle(foregroundColor)
+        .background(tileShape.fill(fillColor))
+        .overlay(tileShape.strokeBorder(borderColor, lineWidth: borderWidth))
+    }
+}
+
 private struct FullPadMapView: View {
     @ObservedObject var router: ZoneRouter
     @ObservedObject var settings: PadSettings
@@ -256,9 +307,12 @@ private struct FullPadMapView: View {
         return btn.action.systemImage
     }
 
-    var body: some View {
-        let outerShape = RoundedRectangle(cornerRadius: 20, style: .continuous)
-        let rimGradient = LinearGradient(
+    private var outerShape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: 20, style: .continuous)
+    }
+
+    private var rimGradient: LinearGradient {
+        LinearGradient(
             colors: [
                 Color.white.opacity(0.36),
                 Color.white.opacity(0.10),
@@ -267,102 +321,21 @@ private struct FullPadMapView: View {
             startPoint: .topLeading,
             endPoint: .bottomTrailing
         )
+    }
 
-        let padContent = VStack(spacing: 8) {
-            // Orange Top Row: 5 equal buttons with full clean labels
-            HStack(spacing: 6) {
-                ForEach(settings.topButtons) { btn in
-                    let isFlashed = router.flashedButtonIndex == btn.index
-                    let isHovered = router.hoveredButtonIndex == btn.index
-                    let isHighlighted = isFlashed || isHovered
-                    let tileShape = RoundedRectangle(cornerRadius: 11, style: .continuous)
+    private var centerCardShape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: 13, style: .continuous)
+    }
 
-                    VStack(spacing: 3) {
-                        Image(systemName: iconName(for: btn))
-                            .font(.system(size: 13, weight: .semibold))
-                        Text(displayLabel(for: btn))
-                            .font(.system(size: 10, weight: .semibold))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                            .padding(.horizontal, 3)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .foregroundStyle(isHighlighted ? Color.black : Color.orange.opacity(0.95))
-                    .background(
-                        tileShape
-                            .fill(isFlashed ? Color.orange : (isHovered ? Color.orange.opacity(0.84) : Color.orange.opacity(0.16)))
-                    )
-                    .overlay(
-                        tileShape
-                            .strokeBorder(
-                                isFlashed ? Color.white.opacity(0.92) : Color.orange.opacity(isHighlighted ? 1.0 : 0.42),
-                                lineWidth: isHighlighted ? 1.4 : 0.85
-                            )
-                    )
-                }
-            }
-            .frame(height: 48)
+    private var centerCardStroke: LinearGradient {
+        LinearGradient(
+            colors: [Color.white.opacity(0.24), Color.white.opacity(0.06)],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
 
-            // Middle: Yellow Left Slider | Center Status | Cyan Right Slider
-            HStack(spacing: 8) {
-                VerticalSliderHUD(
-                    title: "BRT",
-                    symbol: "sun.max.fill",
-                    color: .yellow,
-                    level: router.brightnessLevel,
-                    subtitle: router.brightnessTarget.rawValue,
-                    isActive: router.activeZone == .leftBrightness
-                )
-                .frame(width: 68)
-
-                ZStack {
-                    RoundedRectangle(cornerRadius: 13, style: .continuous)
-                        .fill(Color.white.opacity(0.06))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 13, style: .continuous)
-                                .strokeBorder(
-                                    LinearGradient(
-                                        colors: [Color.white.opacity(0.24), Color.white.opacity(0.06)],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    ),
-                                    lineWidth: 0.85
-                                )
-                        )
-                    VStack(spacing: 6) {
-                        centerHeadline
-
-                        if router.fineControl {
-                            Text("FINE ×4 (⇧⌥)")
-                                .font(.system(size: 9, weight: .bold, design: .monospaced))
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(Capsule().fill(Color.white.opacity(0.18)))
-                                .foregroundStyle(.white)
-                        }
-                    }
-                    .padding(.horizontal, 10)
-                }
-
-                VerticalSliderHUD(
-                    title: "VOL",
-                    symbol: router.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
-                    color: .cyan,
-                    level: router.isMuted ? 0 : router.volumeLevel,
-                    subtitle: router.isMuted ? "Muted" : nil,
-                    isActive: router.activeZone == .rightVolume
-                )
-                .frame(width: 68)
-            }
-            .frame(maxHeight: .infinity)
-
-            // Green Bottom Edge: Split left (<<) / right (>>) feedback for BOTH Tap and Drag
-            BottomMediaBarHUD(router: router, settings: settings)
-                .frame(height: 36)
-        }
-        .padding(12)
-        .frame(width: 548, height: 278)
-
+    var body: some View {
         if #available(macOS 26.0, *) {
             GlassEffectContainer(spacing: 8) {
                 padContent
@@ -373,6 +346,89 @@ private struct FullPadMapView: View {
             padContent
                 .background(outerShape.fill(Color.black.opacity(0.16)))
                 .overlay(outerShape.strokeBorder(rimGradient, lineWidth: 1.0))
+        }
+    }
+
+    @ViewBuilder
+    private var padContent: some View {
+        VStack(spacing: 8) {
+            // Orange Top Row: 5 equal buttons with full clean labels
+            topButtonsRow
+                .frame(height: 48)
+
+            // Middle: Yellow Left Slider | Center Status | Cyan Right Slider
+            middleSlidersRow
+                .frame(maxHeight: .infinity)
+
+            // Green Bottom Edge: Split left (<<) / right (>>) feedback for BOTH Tap and Drag
+            BottomMediaBarHUD(router: router, settings: settings)
+                .frame(height: 36)
+        }
+        .padding(12)
+        .frame(width: 548, height: 278)
+    }
+
+    @ViewBuilder
+    private var topButtonsRow: some View {
+        HStack(spacing: 6) {
+            ForEach(settings.topButtons) { btn in
+                TopButtonTileView(
+                    button: btn,
+                    iconName: iconName(for: btn),
+                    label: displayLabel(for: btn),
+                    isFlashed: router.flashedButtonIndex == btn.index,
+                    isHovered: router.hoveredButtonIndex == btn.index
+                )
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var middleSlidersRow: some View {
+        HStack(spacing: 8) {
+            VerticalSliderHUD(
+                title: "BRT",
+                symbol: "sun.max.fill",
+                color: .yellow,
+                level: router.brightnessLevel,
+                subtitle: router.brightnessTarget.rawValue,
+                isActive: router.activeZone == .leftBrightness
+            )
+            .frame(width: 68)
+
+            centerStatusCard
+
+            VerticalSliderHUD(
+                title: "VOL",
+                symbol: router.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
+                color: .cyan,
+                level: router.isMuted ? 0 : router.volumeLevel,
+                subtitle: router.isMuted ? "Muted" : nil,
+                isActive: router.activeZone == .rightVolume
+            )
+            .frame(width: 68)
+        }
+    }
+
+    @ViewBuilder
+    private var centerStatusCard: some View {
+        ZStack {
+            centerCardShape
+                .fill(Color.white.opacity(0.06))
+                .overlay(centerCardShape.strokeBorder(centerCardStroke, lineWidth: 0.85))
+            VStack(spacing: 6) {
+                centerHeadline
+
+                if router.fineControl {
+                    Text("FINE ×4 (⇧⌥)")
+                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(Color.white.opacity(0.18)))
+                        .foregroundStyle(.white)
+                }
+            }
+            .padding(.horizontal, 10)
         }
     }
 
@@ -388,8 +444,7 @@ private struct FullPadMapView: View {
             .foregroundStyle(Color.red.opacity(0.92))
         } else if let hoverIdx = router.hoveredButtonIndex,
                   settings.topButtons.indices.contains(hoverIdx) {
-            let label = displayLabel(for: settings.topButtons[hoverIdx])
-            Text("Release: \(label)")
+            Text("Release: \(displayLabel(for: settings.topButtons[hoverIdx]))")
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(.orange)
         } else if let msg = router.statusMessage {
@@ -409,33 +464,41 @@ private struct FullPadMapView: View {
                 .font(.system(size: 15, weight: .semibold, design: .rounded))
                 .foregroundStyle(.cyan)
         } else if router.activeZone == .bottomMedia || router.bottomPulseText != nil {
-            let tapHint = settings.doubleTapToSeek ? "2× Tap: ±5s" : "Tap: ±5s"
-            let hint: String = {
-                if let p = router.bottomPulseText { return p }
-                if router.bottomHoverSide < 0 {
-                    return "\(settings.doubleTapToSeek ? "2× Tap: −5s" : "Tap: −5s")  ·  Swipe: Prev"
-                }
-                if router.bottomHoverSide > 0 {
-                    return "\(settings.doubleTapToSeek ? "2× Tap: +5s" : "Tap: +5s")  ·  Swipe: Next"
-                }
-                return "\(tapHint)  ·  Swipe: Prev / Next"
-            }()
-            VStack(spacing: 2) {
-                Text(hint)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.green)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                if router.bottomArmedDirection != 0 {
-                    Text("Move up or back to cancel")
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.65))
-                }
-            }
+            bottomMediaHintView
         } else {
             Text("Top & bottom apply on lift · veer to cancel")
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(.white.opacity(0.55))
+        }
+    }
+
+    private var bottomMediaHintText: String {
+        if let p = router.bottomPulseText { return p }
+        if router.bottomHoverSide < 0 {
+            let prefix = settings.doubleTapToSeek ? "2× Tap: −5s" : "Tap: −5s"
+            return "\(prefix)  ·  Swipe: Prev"
+        }
+        if router.bottomHoverSide > 0 {
+            let prefix = settings.doubleTapToSeek ? "2× Tap: +5s" : "Tap: +5s"
+            return "\(prefix)  ·  Swipe: Next"
+        }
+        let tapHint = settings.doubleTapToSeek ? "2× Tap: ±5s" : "Tap: ±5s"
+        return "\(tapHint)  ·  Swipe: Prev / Next"
+    }
+
+    @ViewBuilder
+    private var bottomMediaHintView: some View {
+        VStack(spacing: 2) {
+            Text(bottomMediaHintText)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.green)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            if router.bottomArmedDirection != 0 {
+                Text("Move up or back to cancel")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.65))
+            }
         }
     }
 
@@ -459,72 +522,115 @@ private struct BottomMediaBarHUD: View {
     @ObservedObject var router: ZoneRouter
     @ObservedObject var settings: PadSettings
 
-    var body: some View {
-        let leftFired = router.bottomDirection < 0
-        let rightFired = router.bottomDirection > 0
-        let leftHover = router.bottomDirection == 0 && router.activeZone == .bottomMedia && router.bottomHoverSide < 0
-        let rightHover = router.bottomDirection == 0 && router.activeZone == .bottomMedia && router.bottomHoverSide > 0
-        let anyActive = leftFired || rightFired || leftHover || rightHover
+    private var leftFired: Bool { router.bottomDirection < 0 }
+    private var rightFired: Bool { router.bottomDirection > 0 }
+    private var leftHover: Bool {
+        router.bottomDirection == 0 && router.activeZone == .bottomMedia && router.bottomHoverSide < 0
+    }
+    private var rightHover: Bool {
+        router.bottomDirection == 0 && router.activeZone == .bottomMedia && router.bottomHoverSide > 0
+    }
+    private var anyActive: Bool {
+        leftFired || rightFired || leftHover || rightHover
+    }
 
+    private var leftForegroundColor: Color {
+        if leftFired { return Color.black }
+        return leftHover ? Color.white : Color.green
+    }
+
+    private var leftBackgroundColor: Color {
+        if leftFired { return Color.green }
+        return leftHover ? Color.green.opacity(0.45) : Color.green.opacity(0.14)
+    }
+
+    private var rightForegroundColor: Color {
+        if rightFired { return Color.black }
+        return rightHover ? Color.white : Color.green
+    }
+
+    private var rightBackgroundColor: Color {
+        if rightFired { return Color.green }
+        return rightHover ? Color.green.opacity(0.45) : Color.green.opacity(0.14)
+    }
+
+    private var halfShape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: 9, style: .continuous)
+    }
+
+    private var containerShape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: 11, style: .continuous)
+    }
+
+    private var idleHintText: String {
+        settings.doubleTapToSeek ? "2× Tap: ±5s  ·  Swipe: Prev / Next" : "Tap: ±5s  ·  Swipe: Prev / Next"
+    }
+
+    var body: some View {
         ZStack {
             HStack(spacing: 4) {
-                // Left half (<<)
-                HStack(spacing: 6) {
-                    Image(systemName: "backward.fill")
-                        .font(.system(size: 11, weight: .bold))
-                    Text("−5s / ⏮")
-                        .font(.system(size: 10, weight: .semibold))
-                    Spacer()
-                }
-                .padding(.leading, 12)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .foregroundStyle(leftFired ? Color.black : (leftHover ? Color.white : Color.green))
-                .background(
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(leftFired ? Color.green : (leftHover ? Color.green.opacity(0.45) : Color.green.opacity(0.14)))
-                )
-
-                // Right half (>>)
-                HStack(spacing: 6) {
-                    Spacer()
-                    Text("+5s / ⏭")
-                        .font(.system(size: 10, weight: .semibold))
-                    Image(systemName: "forward.fill")
-                        .font(.system(size: 11, weight: .bold))
-                }
-                .padding(.trailing, 12)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .foregroundStyle(rightFired ? Color.black : (rightHover ? Color.white : Color.green))
-                .background(
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(rightFired ? Color.green : (rightHover ? Color.green.opacity(0.45) : Color.green.opacity(0.14)))
-                )
+                leftHalf
+                rightHalf
             }
 
-            if let pulse = router.bottomPulseText {
-                Text(pulse)
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 3)
-                    .background(Capsule().fill(Color.black.opacity(0.65)))
-            } else {
-                Text(settings.doubleTapToSeek ? "2× Tap: ±5s  ·  Swipe: Prev / Next" : "Tap: ±5s  ·  Swipe: Prev / Next")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(Color.green.opacity(anyActive ? 0.95 : 0.78))
-            }
+            centerOverlay
         }
         .padding(2)
-        .background(
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .fill(Color.green.opacity(0.08))
-        )
+        .background(containerShape.fill(Color.green.opacity(0.08)))
         .overlay(
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .strokeBorder(Color.green.opacity(anyActive ? 0.95 : 0.42), lineWidth: anyActive ? 1.4 : 0.85)
+            containerShape.strokeBorder(
+                Color.green.opacity(anyActive ? 0.95 : 0.42),
+                lineWidth: anyActive ? 1.4 : 0.85
+            )
         )
+    }
+
+    @ViewBuilder
+    private var leftHalf: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "backward.fill")
+                .font(.system(size: 11, weight: .bold))
+            Text("−5s / ⏮")
+                .font(.system(size: 10, weight: .semibold))
+            Spacer()
+        }
+        .padding(.leading, 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .foregroundStyle(leftForegroundColor)
+        .background(halfShape.fill(leftBackgroundColor))
+    }
+
+    @ViewBuilder
+    private var rightHalf: some View {
+        HStack(spacing: 6) {
+            Spacer()
+            Text("+5s / ⏭")
+                .font(.system(size: 10, weight: .semibold))
+            Image(systemName: "forward.fill")
+                .font(.system(size: 11, weight: .bold))
+        }
+        .padding(.trailing, 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .foregroundStyle(rightForegroundColor)
+        .background(halfShape.fill(rightBackgroundColor))
+    }
+
+    @ViewBuilder
+    private var centerOverlay: some View {
+        if let pulse = router.bottomPulseText {
+            Text(pulse)
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 3)
+                .background(Capsule().fill(Color.black.opacity(0.65)))
+        } else {
+            Text(idleHintText)
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(Color.green.opacity(anyActive ? 0.95 : 0.78))
+        }
     }
 }
 
@@ -536,42 +642,60 @@ private struct VerticalSliderHUD: View {
     let subtitle: String?
     let isActive: Bool
 
+    private var clampedFraction: CGFloat {
+        CGFloat(max(0, min(1, level ?? 0)))
+    }
+
+    private var displayValue: String {
+        level.map { "\(Int(($0 * 100).rounded()))%" } ?? title
+    }
+
+    private var symbolColor: Color {
+        isActive ? color : color.opacity(0.85)
+    }
+
+    private var valueColor: Color {
+        isActive ? color : color.opacity(0.9)
+    }
+
+    private var backgroundFillColor: Color {
+        color.opacity(isActive ? 0.16 : 0.08)
+    }
+
+    private var borderColor: Color {
+        color.opacity(isActive ? 0.95 : 0.36)
+    }
+
+    private var borderWidth: CGFloat {
+        isActive ? 1.4 : 0.85
+    }
+
+    private var fillGradient: LinearGradient {
+        LinearGradient(
+            colors: [color.opacity(isActive ? 0.96 : 0.65), Color.white.opacity(isActive ? 0.45 : 0.2)],
+            startPoint: .bottom,
+            endPoint: .top
+        )
+    }
+
+    private var highlightOpacity: Double {
+        isActive ? 0.45 : 0.22
+    }
+
+    private var cardShape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: 11, style: .continuous)
+    }
+
     var body: some View {
         VStack(spacing: 4) {
             Image(systemName: symbol)
                 .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(isActive ? color : color.opacity(0.85))
-            GeometryReader { geo in
-                let fraction = CGFloat(max(0, min(1, level ?? 0)))
-                let fillHeight = max(0, geo.size.height * fraction)
-                ZStack(alignment: .bottom) {
-                    Capsule()
-                        .fill(color.opacity(0.16))
-                        .overlay(
-                            Capsule().strokeBorder(Color.white.opacity(0.14), lineWidth: 0.5)
-                        )
-                    ZStack(alignment: .leading) {
-                        Capsule()
-                            .fill(
-                                LinearGradient(
-                                    colors: [color.opacity(isActive ? 0.96 : 0.65), Color.white.opacity(isActive ? 0.45 : 0.2)],
-                                    startPoint: .bottom,
-                                    endPoint: .top
-                                )
-                            )
-                        Capsule()
-                            .fill(Color.white.opacity(isActive ? 0.45 : 0.22))
-                            .frame(width: 3)
-                            .padding(.leading, 2)
-                            .padding(.vertical, 2)
-                    }
-                    .frame(height: fillHeight)
-                }
-            }
-            .frame(width: 14)
-            Text(level.map { "\(Int(($0 * 100).rounded()))%" } ?? title)
+                .foregroundStyle(symbolColor)
+            sliderTrack
+                .frame(width: 14)
+            Text(displayValue)
                 .font(.system(size: 9, weight: .bold, design: .monospaced))
-                .foregroundStyle(isActive ? color : color.opacity(0.9))
+                .foregroundStyle(valueColor)
             if let subtitle {
                 Text(subtitle)
                     .font(.system(size: 7.5, weight: .medium))
@@ -582,14 +706,35 @@ private struct VerticalSliderHUD: View {
         }
         .padding(.vertical, 6)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .fill(color.opacity(isActive ? 0.16 : 0.08))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .strokeBorder(color.opacity(isActive ? 0.95 : 0.36), lineWidth: isActive ? 1.4 : 0.85)
-        )
+        .background(cardShape.fill(backgroundFillColor))
+        .overlay(cardShape.strokeBorder(borderColor, lineWidth: borderWidth))
+    }
+
+    @ViewBuilder
+    private var sliderTrack: some View {
+        GeometryReader { geo in
+            let fillHeight = max(0, geo.size.height * clampedFraction)
+            ZStack(alignment: .bottom) {
+                Capsule()
+                    .fill(color.opacity(0.16))
+                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.14), lineWidth: 0.5))
+                sliderFill(height: fillHeight)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func sliderFill(height: CGFloat) -> some View {
+        ZStack(alignment: .leading) {
+            Capsule()
+                .fill(fillGradient)
+            Capsule()
+                .fill(Color.white.opacity(highlightOpacity))
+                .frame(width: 3)
+                .padding(.leading, 2)
+                .padding(.vertical, 2)
+        }
+        .frame(height: height)
     }
 }
 
