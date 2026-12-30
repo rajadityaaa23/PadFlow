@@ -8,7 +8,7 @@ PadFlow turns the four outer edges of a built-in MacBook trackpad or external Ma
 
 ![MacBook Air on a sunlit wooden desk showing PadFlow's four touch-sensitive trackpad edge zones mirrored by live Liquid Glass HUD capsules on the screen edges](docs/images/padflow-hero.jpg)
 
-https://github.com/user-attachments/assets/985b8741-e96d-4692-91af-b65d3495d4ea
+https://github.com/user-attachments/assets/1b8e4943-4287-4534-9518-b73ec4229f56
 
 <sub>59-second demo with original ambient music — unmute in the player controls.</sub>
 
