@@ -37,7 +37,7 @@ shasum -a 256 ~/Downloads/PadFlow-1.0.0-arm64.dmg
 
 Building from source? See [Developer Build, Self-Signed Certificate & DMG Packaging](docs/TECHNICAL.md#4-developer-build-self-signed-certificate--dmg-packaging).
 
-Browse all versions on the [GitHub Releases page](https://github.com/rajadityaaa23/PadFlow/releases). Intel (`x86_64`) Macs and macOS versions other than 27.2.1 are untested on hardware.
+Browse all versions on the [GitHub Releases page](https://github.com/rajadityaaa23/PadFlow/releases) or see [CHANGELOG.md](CHANGELOG.md). Intel (`x86_64`) Macs and macOS versions other than 27.2.1 are untested on hardware.
 
 ### Quick Setup
 
@@ -169,6 +169,7 @@ PadFlow requests only the single input-control permission needed to anchor the p
 ## Support, License & Credits
 
 - **Bug Reports (Primary):** [github.com/rajadityaaa23/PadFlow/issues](https://github.com/rajadityaaa23/PadFlow/issues) (include your macOS version, Mac or trackpad model, and external monitor connection if relevant; see also the [bug report template](.github/ISSUE_TEMPLATE/bug_report.md))
-- **Direct / Security Contact:** [23rajaditya@gmail.com](mailto:23rajaditya@gmail.com)
+- **Security:** See [SECURITY.md](SECURITY.md) or [report a vulnerability privately](https://github.com/rajadityaaa23/PadFlow/security/advisories/new)
+- **Changelog:** [CHANGELOG.md](CHANGELOG.md)
 - **License:** PadFlow is original software licensed under the [MIT License](LICENSE) (`Copyright (c) 2026 Aditya Raj`).
 - **Third-Party Credit:** PadFlow bundles [ungive/mediaremote-adapter](https://github.com/ungive/mediaremote-adapter) under the BSD 3-Clause License (`Copyright (c) 2025, Jonas van den Berg and contributors`); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for full attribution.
