@@ -10,7 +10,7 @@ PadFlow turns the four outer edges of a built-in MacBook trackpad or external Ma
 
 https://github.com/user-attachments/assets/985b8741-e96d-4692-91af-b65d3495d4ea
 
-<sub>60-second demo with original ambient music — unmute in the player controls.</sub>
+<sub>59-second demo with original ambient music — unmute in the player controls.</sub>
 
 ---
 
