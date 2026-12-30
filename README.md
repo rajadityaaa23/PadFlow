@@ -4,26 +4,40 @@
 
 PadFlow turns the four outer edges of a built-in MacBook trackpad or external Magic Trackpad into responsive brightness and volume sliders, five customizable quick-action buttons, and a bottom media bar. The center of the trackpad and all standard multi-finger macOS gestures remain untouched.
 
-![MacBook Air on a sunlit wooden desk with PadFlow's four touch-sensitive trackpad edge zones highlighted](docs/images/padflow-hero.jpg)
+![MacBook Air on a sunlit wooden desk showing PadFlow's four touch-sensitive trackpad edge zones mirrored by live Liquid Glass HUD capsules on the screen edges](docs/images/padflow-hero.jpg)
 
 ---
 
 ## Download & Quick Setup
 
-| Release Asset | Verified System | Size | SHA-256 |
-|---|---|---|---|
-| [PadFlow-1.0.0-arm64.dmg](https://github.com/rajadityaaa23/PadFlow/releases/download/v1.0.0/PadFlow-1.0.0-arm64.dmg) | Apple Silicon (`arm64`), tested on macOS 27.2.1 | `2,560,902 bytes` (`2.4 MB`) | `3d8584899b2b1d97a22376e5cb9c1cd31ca1620d5d15296cde1397153676af7c` |
+### Homebrew (Recommended)
 
-Download directly from the link above or browse all versions on the [GitHub Releases page](https://github.com/rajadityaaa23/PadFlow/releases). Intel (`x86_64`) Macs are untested.
+```bash
+brew install --cask rajadityaaa23/tap/padflow
+```
+
+### Direct Download
+
+| Release Asset | Verified System | Size |
+|---|---|---|
+| [PadFlow-1.0.0-arm64.dmg](https://github.com/rajadityaaa23/PadFlow/releases/download/v1.0.0/PadFlow-1.0.0-arm64.dmg) | Apple Silicon (`arm64`), tested on macOS 27.2.1 | `2,560,902 bytes` (`2.4 MB`) |
+
+<details>
+<summary>Verify SHA-256 checksum</summary>
+
+```bash
+shasum -a 256 ~/Downloads/PadFlow-1.0.0-arm64.dmg
+# Expected:
+# 3d8584899b2b1d97a22376e5cb9c1cd31ca1620d5d15296cde1397153676af7c
+```
+
+</details>
+
+Browse all versions on the [GitHub Releases page](https://github.com/rajadityaaa23/PadFlow/releases). Intel (`x86_64`) Macs are untested.
 
 ### Quick Setup
 
-1. **Download and install:** Open `PadFlow-1.0.0-arm64.dmg` and drag **PadFlow.app** into **Applications**.
-   Optional checksum verification in Terminal (should match the SHA-256 hash above):
-
-   ```bash
-   shasum -a 256 ~/Downloads/PadFlow-1.0.0-arm64.dmg
-   ```
+1. **Install:** Run `brew install --cask rajadityaaa23/tap/padflow`, or open `PadFlow-1.0.0-arm64.dmg` and drag **PadFlow.app** into **Applications** (use the collapsible checksum block above if you want to verify the DMG in Terminal first).
 
 2. **Approve first launch:** Because this release is signed with a local self-signed certificate rather than a paid Apple Developer ID, Gatekeeper blocks the first launch.
    Open **PadFlow** from `/Applications`, click **Done**, then open **System Settings -> Privacy & Security** and click **Open Anyway** next to **PadFlow** (see Troubleshooting below for the Terminal command).
