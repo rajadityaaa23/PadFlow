@@ -41,3 +41,26 @@ jobs:
         run: |
           set -euo pipefail
           swift test
+
+  validate-install-script:
+    name: Validate install.sh (ubuntu-latest)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Syntax check (bash -n)
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash -n install.sh
+
+      - name: Lint (shellcheck)
+        shell: bash
+        run: |
+          set -euo pipefail
+          shellcheck install.sh

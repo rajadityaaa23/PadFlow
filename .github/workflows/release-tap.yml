@@ -1,5 +1,5 @@
 # Syncs an already-uploaded, locally self-signed DMG release with:
-#   1. SHA256SUMS.txt on the PadFlow GitHub Release
+#   1. SHA256SUMS.txt and PadFlow-<version>-arm64.dmg.sha256 on the PadFlow GitHub Release
 #   2. Casks/padflow.rb in rajadityaaa23/homebrew-tap (main)
 #
 # Required secret: HOMEBREW_TAP_TOKEN
@@ -17,7 +17,7 @@
 #
 # Release immutability note:
 #   If GitHub release immutability is enabled, assets cannot be added after publishing.
-#   In that case, attach SHA256SUMS.txt while the release is still a draft.
+#   In that case, attach SHA256SUMS.txt and PadFlow-<version>-arm64.dmg.sha256 while the release is still a draft.
 
 name: Sync Release to Homebrew Tap
 
@@ -65,15 +65,17 @@ jobs:
 
           VERSION="${RAW_TAG#v}"
           ASSET="PadFlow-${VERSION}-arm64.dmg"
+          SHA256_ASSET="${ASSET}.sha256"
 
           META_JSON="$(gh release view "$RAW_TAG" --repo "$REPO" --json isDraft,isPrerelease,isImmutable,assets)"
           IS_DRAFT="$(jq -r '.isDraft' <<< "$META_JSON")"
           IS_PRERELEASE="$(jq -r '.isPrerelease' <<< "$META_JSON")"
           IS_IMMUTABLE="$(jq -r '.isImmutable' <<< "$META_JSON")"
           HAS_CHECKSUMS="$(jq -r '.assets | any(.name == "SHA256SUMS.txt")' <<< "$META_JSON")"
+          HAS_DMG_SHA256="$(jq -r --arg name "$SHA256_ASSET" '.assets | any(.name == $name)' <<< "$META_JSON")"
 
           if [[ "$IS_DRAFT" == "true" ]]; then
-            echo "::error::Refusing to sync draft release $RAW_TAG to $TAP_REPO. Publish the release first (or attach SHA256SUMS.txt before publishing if immutability is enabled)." >&2
+            echo "::error::Refusing to sync draft release $RAW_TAG to $TAP_REPO. Publish the release first (or attach SHA256SUMS.txt and $SHA256_ASSET before publishing if immutability is enabled)." >&2
             exit 1
           fi
 
@@ -88,11 +90,13 @@ jobs:
             echo "tag=$RAW_TAG"
             echo "version=$VERSION"
             echo "asset=$ASSET"
+            echo "sha256_asset=$SHA256_ASSET"
             echo "is_immutable=$IS_IMMUTABLE"
             echo "has_checksums=$HAS_CHECKSUMS"
+            echo "has_dmg_sha256=$HAS_DMG_SHA256"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Download release DMG and generate SHA256SUMS.txt
+      - name: Download release DMG and generate checksums
         id: checksum
         if: steps.meta.outputs.skip != 'true'
         shell: bash
@@ -101,6 +105,7 @@ jobs:
           REPO: ${{ github.repository }}
           TAG: ${{ steps.meta.outputs.tag }}
           ASSET: ${{ steps.meta.outputs.asset }}
+          SHA256_ASSET: ${{ steps.meta.outputs.sha256_asset }}
         run: |
           set -euo pipefail
           rm -rf dist
@@ -119,44 +124,52 @@ jobs:
 
           (
             cd dist
-            sha256sum "$ASSET" > SHA256SUMS.txt
+            if command -v shasum >/dev/null 2>&1; then
+              shasum -a 256 "$ASSET" > "$SHA256_ASSET"
+            else
+              sha256sum "$ASSET" > "$SHA256_ASSET"
+            fi
+            cp "$SHA256_ASSET" SHA256SUMS.txt
           )
-          cat dist/SHA256SUMS.txt
+          cat "dist/$SHA256_ASSET"
 
-          SHA256="$(awk '{print $1}' dist/SHA256SUMS.txt)"
+          SHA256="$(awk '{print $1}' "dist/$SHA256_ASSET")"
           if [[ ! "$SHA256" =~ ^[0-9a-f]{64}$ ]]; then
             echo "::error::Unexpected SHA-256 format: $SHA256" >&2
             exit 1
           fi
           echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
 
-      - name: Upload SHA256SUMS.txt to GitHub Release
+      - name: Upload checksums to GitHub Release
         if: steps.meta.outputs.skip != 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           TAG: ${{ steps.meta.outputs.tag }}
+          SHA256_ASSET: ${{ steps.meta.outputs.sha256_asset }}
           IS_IMMUTABLE: ${{ steps.meta.outputs.is_immutable }}
           HAS_CHECKSUMS: ${{ steps.meta.outputs.has_checksums }}
+          HAS_DMG_SHA256: ${{ steps.meta.outputs.has_dmg_sha256 }}
         run: |
           set -euo pipefail
           if [[ "$IS_IMMUTABLE" == "true" ]]; then
-            if [[ "$HAS_CHECKSUMS" == "true" ]]; then
+            if [[ "$HAS_CHECKSUMS" == "true" && "$HAS_DMG_SHA256" == "true" ]]; then
               mkdir -p existing
               gh release download "$TAG" --repo "$REPO" --pattern "SHA256SUMS.txt" --dir existing --clobber
-              if cmp -s dist/SHA256SUMS.txt existing/SHA256SUMS.txt; then
-                echo "::notice::Release $TAG is immutable, and existing SHA256SUMS.txt matches; continuing."
+              gh release download "$TAG" --repo "$REPO" --pattern "$SHA256_ASSET" --dir existing --clobber
+              if cmp -s dist/SHA256SUMS.txt existing/SHA256SUMS.txt && cmp -s "dist/$SHA256_ASSET" "existing/$SHA256_ASSET"; then
+                echo "::notice::Release $TAG is immutable, and existing SHA256SUMS.txt and $SHA256_ASSET match; continuing."
                 exit 0
               fi
-              echo "::error::Release $TAG is immutable and its SHA256SUMS.txt does not match the generated file. Attach SHA256SUMS.txt while the release is still a draft." >&2
+              echo "::error::Release $TAG is immutable and its checksum assets do not match the generated files. Attach SHA256SUMS.txt and $SHA256_ASSET while the release is still a draft." >&2
               exit 1
             fi
-            echo "::error::Release $TAG is immutable; assets cannot be added after publishing. Attach SHA256SUMS.txt while the release is still a draft." >&2
+            echo "::error::Release $TAG is immutable; assets cannot be added after publishing. Attach SHA256SUMS.txt and $SHA256_ASSET while the release is still a draft." >&2
             exit 1
           fi
 
-          gh release upload "$TAG" dist/SHA256SUMS.txt --repo "$REPO" --clobber
+          gh release upload "$TAG" dist/SHA256SUMS.txt "dist/$SHA256_ASSET" --repo "$REPO" --clobber
 
       - name: Verify HOMEBREW_TAP_TOKEN secret is set
         if: steps.meta.outputs.skip != 'true'

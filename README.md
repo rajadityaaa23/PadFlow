@@ -22,6 +22,20 @@ https://github.com/user-attachments/assets/1b8e4943-4287-4534-9518-b73ec4229f56
 brew install --cask rajadityaaa23/tap/padflow
 ```
 
+### Quick Install (Terminal)
+
+```bash
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/rajadityaaa23/PadFlow/main/install.sh)"
+```
+
+To pin a specific release version, set `PADFLOW_VERSION`:
+
+```bash
+PADFLOW_VERSION=1.0.2 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/rajadityaaa23/PadFlow/main/install.sh)"
+```
+
+The installer automatically verifies the SHA-256 checksum (when published as a `.dmg.sha256` release asset), installs `PadFlow.app` to `/Applications`, and clears the download quarantine attribute.
+
 ### Direct Download
 
 | Release Asset | Verified System | Size |
@@ -45,10 +59,10 @@ Browse all versions on the [GitHub Releases page](https://github.com/rajadityaaa
 
 ### Quick Setup
 
-1. **Install:** Run `brew install --cask rajadityaaa23/tap/padflow`, or open `PadFlow-1.0.2-arm64.dmg` and drag **PadFlow.app** into **Applications** (use the collapsible checksum block above if you want to verify the DMG in Terminal first).
+1. **Install:** Run `brew install --cask rajadityaaa23/tap/padflow`, use the terminal installer command above, or open `PadFlow-1.0.2-arm64.dmg` and drag **PadFlow.app** into **Applications** (use the collapsible checksum block above if you want to verify the DMG in Terminal first).
 
 2. **Approve first launch:** Because this release is signed with a local self-signed certificate rather than a paid Apple Developer ID, Gatekeeper blocks the first launch.
-   Open **PadFlow** from `/Applications`, click **Done**, then open **System Settings -> Privacy & Security** and click **Open Anyway** next to **PadFlow** (see Troubleshooting below for the Terminal command).
+   If you installed via Homebrew or Direct Download, open **PadFlow** from `/Applications`, click **Done**, then open **System Settings -> Privacy & Security** and click **Open Anyway** next to **PadFlow** (see Troubleshooting below for the Terminal command). The `install.sh` terminal installer clears the download quarantine attribute automatically.
 
 3. **Grant input permission:** On **macOS 27.0–27.2** (tested on 27.2.1), open **System Settings -> Privacy & Security -> Device Control and Data Access** and turn on **PadFlow** (called **Accessibility** on macOS 14–26, and **System & App Protection Override** on macOS 27.3+ per `PadSettings.swift`; only macOS 27.2.1 is tested on hardware).
    PadFlow requests only this permission so it can swallow accidental edge clicks and keep your pointer anchored while sliding.
@@ -147,7 +161,7 @@ First, open the **PadFlow** menu bar popover, turn off **Launch at Login**, and 
   brew uninstall --cask --zap padflow
   ```
 
-- **Direct Download (DMG):**
+- **Direct Download (DMG) or Terminal Installer (`install.sh`):**
 
   Move `/Applications/PadFlow.app` to the Trash and optionally clear saved preferences:
 
