@@ -70,7 +70,6 @@ parse_args() {
                 exit 1
                 ;;
         esac
-        shift
     done
 }
 
